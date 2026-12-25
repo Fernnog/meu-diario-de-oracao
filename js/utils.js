@@ -58,10 +58,11 @@ export function timeElapsed(startDate, endDate = new Date()) {
     const diffInHours = Math.floor(diffInMinutes / 60);
     if (diffInHours < 24) return `${diffInHours} hr`;
     const diffInDays = Math.floor(diffInHours / 24);
-    if (diffInDays < 30) return `${diffInDays} dias`;
+    if (diffInDays < 30) return `${diffInDays} ${diffInDays === 1 ? 'dia' : 'dias'}`;
     const diffInMonths = Math.floor(diffInDays / 30.44);
-    if (diffInMonths < 12) return `${diffInMonths} meses`;
-    return `${Math.floor(diffInDays / 365.25)} anos`;
+    if (diffInMonths < 12) return `${diffInMonths} ${diffInMonths === 1 ? 'mês' : 'meses'}`;
+    const diffInYears = Math.floor(diffInDays / 365.25);
+    return `${diffInYears} ${diffInYears === 1 ? 'ano' : 'anos'}`;
 }
 
 /**

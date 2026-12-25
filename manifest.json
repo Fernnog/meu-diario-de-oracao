@@ -4,8 +4,8 @@
   "description": "Diário de oração inteligente.",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#f8f9fa",
-  "theme_color": "#006400",
+  "background_color": "#F7F3EC",
+  "theme_color": "#8C4E12",
   "icons": [
     {
       "src": "images/android-chrome-192x192.png",

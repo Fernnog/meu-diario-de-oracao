@@ -17,22 +17,40 @@ const CLIENT_ID = 'COLOQUE_SEU_CLIENT_ID_DO_GCP_AQUI.apps.googleusercontent.com'
  */
 export function authorizeDrive() {
     return new Promise((resolve, reject) => {
+        if (!CLIENT_ID || CLIENT_ID.includes('COLOQUE_SEU_CLIENT_ID')) {
+            reject(new Error('Google Drive não configurado (CLIENT_ID pendente).'));
+            return;
+        }
+        if (typeof google === 'undefined' || !google.accounts?.oauth2) {
+            reject(new Error('Biblioteca Google Identity Services indisponível no momento.'));
+            return;
+        }
+        if (typeof gapi === 'undefined' || typeof gapi.load !== 'function') {
+            reject(new Error('Biblioteca Google API indisponível no momento.'));
+            return;
+        }
         try {
             const tokenClient = google.accounts.oauth2.initTokenClient({
                 client_id: CLIENT_ID,
                 scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata',
                 callback: async (response) => {
-                    if (response.error) {
-                        reject(new Error(response.error));
-                        return;
+                    try {
+                        if (response.error) {
+                            reject(new Error(response.error));
+                            return;
+                        }
+                        await new Promise((res, rej) => {
+                            gapi.load('client', { callback: res, onerror: () => rej(new Error('Falha ao carregar gapi.client.')) });
+                        });
+                        await gapi.client.init({
+                            discoveryDocs: ['https://www.googleapis.com/discovery/v1/apis/drive/v3/rest']
+                        });
+                        gapi.auth.setToken({ access_token: response.access_token });
+                        gapiInitialized = true;
+                        resolve(true);
+                    } catch (initError) {
+                        reject(initError);
                     }
-                    // Inicializa a GAPI com o novo token
-                    await gapi.client.init({
-                        discoveryDocs: ['https://www.googleapis.com/discovery/v1/apis/drive/v3/rest']
-                    });
-                    gapi.auth.setToken({ access_token: response.access_token });
-                    gapiInitialized = true;
-                    resolve(true);
                 },
             });
             // Acionamento síncrono previne bloqueios de pop-up no mobile
@@ -164,9 +182,9 @@ function formatTargetForDoc(target) {
     content += `TÍTULO: ${target.title}\n`;
     content += `==============================================\n\n`;
     content += `Categoria: ${target.category || 'Não definida'}\n`;
-    content += `Data de Criação: ${target.date ? new Date(target.date).toLocaleDateString('pt-BR') : 'N/A'}\n`;
+    content += `Data de Criação: ${target.date ? new Date(target.date).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : 'N/A'}\n`;
     if (target.hasDeadline && target.deadlineDate) {
-        content += `Prazo: ${new Date(target.deadlineDate).toLocaleDateString('pt-BR')}\n`;
+        content += `Prazo: ${new Date(target.deadlineDate).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}\n`;
     }
     content += `\nDETALHES:\n${target.details || 'Sem detalhes fornecidos.'}\n\n`;
     
@@ -176,7 +194,7 @@ function formatTargetForDoc(target) {
         // Ordena as observações da mais antiga para a mais recente
         const sortedObs = [...target.observations].sort((a, b) => new Date(a.date) - new Date(b.date));
         sortedObs.forEach(obs => {
-            const obsDate = obs.date ? new Date(obs.date).toLocaleDateString('pt-BR') : 'Data desconhecida';
+            const obsDate = obs.date ? new Date(obs.date).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : 'Data desconhecida';
             content += `[${obsDate}] - ${obs.text}\n`;
         });
     }

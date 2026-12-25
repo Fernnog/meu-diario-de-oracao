@@ -1,267 +1,189 @@
-/* orei.css - Estilos completos para a página de relatório */
+/* styles/orei.css — Página Relatório por Alvo (tokens unificados) */
 
-/* Estilos Gerais da Página */
-body {
+.report-container,
+.report-auth-empty {
+    padding: 24px;
+    max-width: 780px;
+    width: 100%;
+    margin: 0 auto;
+    background-color: var(--bg-surface);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    border: 1px solid var(--border-subtle);
+}
+
+.report-auth-empty {
+    text-align: center;
+    padding: 36px 24px;
     display: flex;
     flex-direction: column;
-    align-items: center; /* Centraliza containers principais */
-    background-color: #f9f9f9;
-    padding: 10px;
-    margin: 0;
-    font-family: 'Playfair Display', serif; /* Garante a fonte base */
-    color: #333;
-}
-
-.report-container {
-    padding: 20px;
-    max-width: 960px; /* Limita largura máxima */
-    width: 95%; /* Usa a maior parte da largura disponível */
-    margin: 20px auto;
-    background-color: #fff;
-    border-radius: 5px;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-    border: 1px solid #ddd; /* Adiciona uma borda sutil */
-}
-
-h1, h2 {
-     font-family: 'Playfair Display', serif; /* Garante a fonte nos títulos */
-     text-align: center;
-     color: #333;
-}
-
-h2 {
-    margin-bottom: 15px;
-    font-size: 1.8em;
-}
-
-/* Estilos para a lista de itens no relatório principal */
-.report-list {
-    margin-top: 15px;
-}
-
-.report-item {
-    border-bottom: 1px solid #eee; /* Linha separadora mais suave */
-    padding: 15px 5px; /* Mais padding vertical */
-    margin-bottom: 10px;
-    background-color: #fff; /* Cor de fundo padrão branca */
-}
-/* Adiciona uma cor de fundo sutil alternada para melhor legibilidade */
-.report-item:nth-child(even) {
-    background-color: #fafafa; /* Cinza bem claro para itens pares */
-}
-
-
-.report-item:last-child {
-    border-bottom: none;
-}
-
-.report-item h3 {
-    margin-top: 0;
-    margin-bottom: 8px;
-    font-size: 1.2em;
-    display: flex; /* Alinha status tag e título */
     align-items: center;
-    flex-wrap: wrap; /* Permite que as tags quebrem a linha em telas pequenas */
-    gap: 8px;
+    gap: 12px;
 }
 
-.report-item p {
-    margin: 4px 0;
-    font-size: 0.95em;
-    color: #555;
-}
-.report-item p i { /* Estilo para detalhes em itálico */
-    color: #666;
-    display: block; /* Quebra linha se for longo */
-    margin-top: 5px;
+.report-auth-empty p {
+    margin: 0;
+    color: var(--text-secondary);
+    max-width: 48ch;
 }
 
+.report-container h2 {
+    margin-bottom: 16px;
+    font-size: 1.5rem;
+    text-align: center;
+}
 
-/* Filtros e Busca */
-.search-input {
-    display: block;
-    margin: 0 auto 15px auto; /* Centraliza e adiciona espaço abaixo */
-    padding: 10px;
-    width: 80%;
-    max-width: 400px;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    font-family: inherit; /* Usa a fonte do body */
+.report-search-wrapper {
+    max-width: 440px;
+    margin: 0 auto 14px;
 }
 
 .filter-options {
-    margin-bottom: 15px;
-    text-align: center;
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border-subtle);
 }
 
 .filter-options label {
-    margin: 0 12px;
-    cursor: pointer;
-    display: inline-block;
-    white-space: nowrap;
-    font-size: 0.95em;
-}
-.filter-options label input[type="checkbox"] {
-    margin-right: 5px;
-    vertical-align: middle; /* Alinha checkbox com o texto */
-}
-
-.filter-separator {
-    border: none;
-    border-top: 1px solid #ddd;
-    margin: 15px 0;
-    width: 100%;
-}
-
-/* Paginação */
-.pagination {
-    display: flex;
-    justify-content: center;
+    display: inline-flex;
     align-items: center;
-    margin-top: 25px;
-    padding-bottom: 10px; /* Espaço extra no final */
+    gap: 8px;
+    cursor: pointer;
+    font-size: 0.9375rem;
+    color: var(--text-secondary);
+    min-height: 36px;
 }
 
-.pagination a.page-link { /* Estilo específico para links de paginação */
-    display: inline-block;
-    padding: 8px 14px;
-    margin: 0 5px;
-    border: 1px solid #ddd;
-    background-color: #fff;
-    color: #555;
-    text-decoration: none;
-    border-radius: 4px;
-    transition: background-color 0.3s, border-color 0.3s;
-    font-size: 0.9em;
+.report-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
 }
 
-.pagination a.page-link:hover {
-    background-color: #f5f5f5;
-    border-color: #ccc;
+.report-item {
+    padding: 16px 18px;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
 }
 
-.pagination a.page-link.active { /* Estilo da página ativa (se implementado) */
-    background-color: #f9a825;
-    color: white;
-    border-color: #f9a825;
-    cursor: default;
+.report-item-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
 }
 
-.pagination span { /* Estilo para o texto "Página X de Y" */
-     padding: 8px 10px;
-     color: #666;
-     font-size: 0.95em;
+.report-item-title-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex: 1 1 260px;
+    min-width: 0;
 }
 
-/* REMOVIDOS: Estilos para a seção "Sem Interação" */
+.report-item h3 {
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow-wrap: break-word;
+}
 
-/* Tags de Status com Cores Suavizadas */
+.interaction-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background-color: var(--brand-soft-bg);
+    color: var(--brand-soft-text);
+    border: 1px solid var(--brand-soft-border);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.report-item p {
+    margin: 4px 0 0;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+    max-width: 68ch;
+}
+
+.report-item-details {
+    color: var(--text-muted);
+}
+
+/* Tags de Status unificadas semanticamente com index.html */
 .status-tag {
-    display: inline-block;
-    padding: 3px 10px;
-    border-radius: 12px;
-    font-size: 0.75em;
-    color: white; /* Cor padrão do texto */
-    font-weight: bold;
-    line-height: 1.5;
-    vertical-align: middle;
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.4;
     text-transform: uppercase;
-    border: 1px solid transparent; /* Adiciona borda transparente para consistência */
+    letter-spacing: 0.03em;
+    border: 1px solid transparent;
 }
 
 .status-ativo {
-    color: #388E3C; 
-    background-color: #E8F5E9; /* Fundo verde bem claro */
-    border: 1px solid #A5D6A7;
+    color: var(--tag-category-text);
+    background-color: var(--tag-category-bg);
+    border-color: var(--tag-category-border);
 }
 
 .status-arquivado {
-    background-color: #F5F5F5; 
-    border: 1px solid #E0E0E0;
-    color: #616161; 
+    color: var(--text-secondary);
+    background-color: var(--bg-surface-subtle);
+    border-color: var(--border-default);
 }
 
 .status-respondido {
-    background-color: #FFF8E1; 
-    border: 1px solid #FFECB3;
-    color: #6D4C41; 
+    color: var(--sage-soft-text);
+    background-color: var(--sage-soft-bg);
+    border-color: var(--sage-border);
 }
 
-/* Container de Autenticação */
-.auth-status-container-report {
-    text-align: center;
-    margin-bottom: 20px;
-    padding: 15px;
-    border: 1px dashed #bdbdbd;
-    background-color: #f5f5f5;
-    border-radius: 5px;
-    max-width: 960px;
-    width: 95%;
-    margin-left: auto;
-    margin-right: auto;
-}
-.auth-status-container-report p {
-    margin: 0 0 10px 0;
-    font-size: 1.1em;
-}
-
-/* Estilos para Estatísticas de Cliques Simplificado */
-.click-stats {
-    margin-top: 12px;
-    padding-top: 10px;
-    border-top: 1px dotted #e0e0e0; /* Separador sutil */
-}
-.click-stats p {
-    font-weight: bold;
-    margin-bottom: 5px;
-    font-size: 0.9em !important; /* Garante tamanho menor */
-    color: #6D4C41; /* Tom marrom para o título */
-}
-.click-stats ul {
-    list-style: none;
-    padding-left: 0; /* Removido padding para alinhar com o 'p' */
-    margin: 0;
-}
-.click-stats ul li {
-    font-size: 0.9em;
-    color: #757575; /* Cinza mais suave para o texto */
-    margin-bottom: 3px;
-}
-.click-stats ul li span {
-    font-weight: bold;
-    color: #5D4037; /* Marrom um pouco mais escuro para o número */
-    min-width: 20px; /* Garante espaço mínimo para o número */
-    display: inline-block; /* Para aplicar min-width */
-    background-color: #EFEBE9;
-    padding: 2px 6px;
-    border-radius: 4px;
-}
-
-
-/* Mensagem de erro */
 .error-message {
-    color: #D32F2F;
-    font-weight: bold;
+    color: var(--danger-soft-text);
+    font-weight: 600;
     text-align: center;
-    padding: 15px;
-    background-color: #FFCDD2;
-    border: 1px solid #E57373;
-    border-radius: 4px;
+    padding: 16px;
+    background-color: var(--danger-soft-bg);
+    border: 1px solid var(--danger-border);
+    border-radius: var(--radius-md);
     margin: 10px 0;
 }
 
-/* Responsividade */
 @media (max-width: 768px) {
-    .report-container, .auth-status-container-report {
-        width: 98%;
-        padding: 15px;
+    .report-container,
+    .report-auth-empty {
+        padding: 16px 14px;
     }
-    h1 { font-size: 2em; }
-    h2 { font-size: 1.5em; }
-    .report-item h3 { font-size: 1.1em; }
-    .filter-options label { margin: 0 8px; font-size: 0.9em;}
-    .pagination a.page-link { padding: 6px 10px; margin: 0 3px; font-size: 0.85em;}
-    .pagination span { font-size: 0.9em; }
-    .search-input { width: 90%; }
-    .click-stats ul { padding-left: 0; }
+
+    .report-item {
+        padding: 14px;
+    }
+
+    .pagination {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .pagination a.page-link {
+        min-height: 44px;
+        padding: 8px 14px;
+    }
 }

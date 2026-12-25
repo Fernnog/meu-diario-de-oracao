@@ -1,32 +1,21 @@
-// script.js (Orquestrador Principal da Aplicação - Versão Final com Sincronização Google Drive e Filtros Diários)
-// ARQUITETURA ATUALIZADA: Implementa o fluxo de autenticação, sincronização e filtragem avançada.
+// script.js — Orquestrador Principal da Aplicação
 
-// --- MÓDulos ---
 import * as Auth from './auth.js';
 import * as Service from './firestore-service.js';
 import * as UI from './ui.js';
 import { initializeFloatingNav, updateFloatingNavVisibility } from './floating-nav.js';
-import { formatDateForDisplay, generateAndDownloadPdf } from './utils.js';
+import { formatDateForDisplay, formatDateToISO, generateAndDownloadPdf } from './utils.js';
 import * as GoogleDriveService from './google-drive-service.js';
-import { updateDriveStatusUI } from './ui.js';
-import { APP_VERSION, CHANGELOG } from './config.js';
 
-/**
- * Configura um ou mais textareas para crescerem automaticamente em altura.
- * @param {string} selector - Um seletor CSS para os textareas.
- */
+const ALLOWED_PANELS = ['dailySection', 'appContent', 'mainPanel', 'archivedPanel', 'resolvedPanel'];
+
 function setupAutoGrowTextarea(selector) {
     document.body.addEventListener('input', (event) => {
         if (event.target.matches(selector)) {
             const textarea = event.target;
-            textarea.style.height = 'auto'; // Reseta a altura para recalcular
-            textarea.style.overflowY = 'hidden'; // Oculta a barra de rolagem temporariamente
-            
-            // Define a nova altura com base no conteúdo
-            const newHeight = textarea.scrollHeight;
-            textarea.style.height = `${newHeight}px`;
-
-            // Mostra a barra de rolagem apenas se a altura máxima for atingida
+            textarea.style.height = 'auto';
+            textarea.style.overflowY = 'hidden';
+            textarea.style.height = `${textarea.scrollHeight}px`;
             if (textarea.scrollHeight > textarea.clientHeight) {
                 textarea.style.overflowY = 'auto';
             }
@@ -34,37 +23,34 @@ function setupAutoGrowTextarea(selector) {
     });
 }
 
-// --- ESTADO DA APLICAÇÃO ---
-let state = {
-    user: null,
-    prayerTargets: [],
-    archivedTargets: [],
-    resolvedTargets: [],
-    perseveranceData: { consecutiveDays: 0, recordDays: 0, lastInteractionDate: null },
-    weeklyPrayerData: { weekId: null, interactions: {} },
-    dailyTargets: { pending: [], completed: [], targetIds: [] },
-    pagination: {
-        mainPanel: { currentPage: 1, targetsPerPage: 10 },
-        archivedPanel: { currentPage: 1, targetsPerPage: 10 },
-        resolvedPanel: { currentPage: 1, targetsPerPage: 10 },
-    },
-    filters: {
-        mainPanel: { searchTerm: '', showDeadlineOnly: false, showExpiredOnly: false, startDate: null, endDate: null, activeCategory: null },
-        archivedPanel: { searchTerm: '', startDate: null, endDate: null },
-        resolvedPanel: { searchTerm: '' },
-        // NOVO: Estado para filtros do dia
-        dailyPanel: { searchTerm: '', activeCategory: null }
-    },
-    // Flag para controlar a funcionalidade do Drive
-    isDriveEnabled: false
-};
+function getInitialState() {
+    return {
+        user: null,
+        prayerTargets: [],
+        archivedTargets: [],
+        resolvedTargets: [],
+        perseveranceData: { consecutiveDays: 0, recordDays: 0, lastInteractionDate: null },
+        weeklyPrayerData: { weekId: null, interactions: {} },
+        dailyTargets: { pending: [], completed: [], targetIds: [] },
+        pagination: {
+            mainPanel: { currentPage: 1, targetsPerPage: 10 },
+            archivedPanel: { currentPage: 1, targetsPerPage: 10 },
+            resolvedPanel: { currentPage: 1, targetsPerPage: 10 }
+        },
+        filters: {
+            mainPanel: { searchTerm: '', showDeadlineOnly: false, showExpiredOnly: false, activeCategory: null },
+            archivedPanel: { searchTerm: '' },
+            resolvedPanel: { searchTerm: '' },
+            dailyPanel: { searchTerm: '', activeCategory: null },
+            manualModal: { searchTerm: '', activeCategory: null }
+        },
+        completionPopupShownToday: false,
+        isDriveEnabled: false
+    };
+}
 
-// --- FUNÇÃO AUXILIAR DE DATA ---
-/**
- * Obtém a data no formato string YYYY-MM-DD, utilizando o padrão UTC.
- * @param {Date} date - O objeto de data a ser formatado.
- * @returns {string} - A data formatada.
- */
+let state = getInitialState();
+
 function getISODateString(date) {
     const year = date.getUTCFullYear();
     const month = String(date.getUTCMonth() + 1).padStart(2, '0');
@@ -72,67 +58,27 @@ function getISODateString(date) {
     return `${year}-${month}-${day}`;
 }
 
-// --- FUNÇÃO AUXILIAR DE FILTRO (REFATORAÇÃO - PRIORIDADE 3) ---
-/**
- * Verifica se um alvo corresponde a um termo de busca.
- * Centraliza a lógica para evitar repetição nos painéis principais e no diário.
- * @param {object} target - O alvo a ser verificado.
- * @param {string} searchTerm - O termo pesquisado.
- * @returns {boolean} - True se corresponder.
- */
+function setDefaultNewTargetDate() {
+    const dateInput = document.getElementById('date');
+    if (dateInput && !dateInput.value) {
+        dateInput.value = formatDateToISO(new Date());
+    }
+}
+
 function checkSearchTermMatch(target, searchTerm) {
     if (!searchTerm) return true;
     const term = searchTerm.toLowerCase();
-    
-    return (target.title && target.title.toLowerCase().includes(term)) ||
-           (target.details && target.details.toLowerCase().includes(term)) ||
-           (target.category && target.category.toLowerCase().includes(term)) ||
-           (target.observations && target.observations.some(obs =>
-               (obs.text && obs.text.toLowerCase().includes(term)) ||
-               (obs.subTargetTitle && obs.subTargetTitle.toLowerCase().includes(term))
-           ));
+    return Boolean(
+        (target.title && target.title.toLowerCase().includes(term)) ||
+        (target.details && target.details.toLowerCase().includes(term)) ||
+        (target.category && target.category.toLowerCase().includes(term)) ||
+        (target.observations && target.observations.some(obs =>
+            (obs.text && obs.text.toLowerCase().includes(term)) ||
+            (obs.subTargetTitle && obs.subTargetTitle.toLowerCase().includes(term))
+        ))
+    );
 }
 
-// --- MELHORIA DE UX: Notificações Toast Não-Bloqueantes ---
-function showToast(message, type = 'success') {
-    const toast = document.createElement('div');
-    toast.textContent = message;
-    toast.style.position = 'fixed';
-    toast.style.bottom = '20px';
-    toast.style.right = '20px';
-    toast.style.padding = '12px 20px';
-    toast.style.borderRadius = '5px';
-    toast.style.color = 'white';
-    toast.style.zIndex = '1050';
-    toast.style.opacity = '0';
-    toast.style.transition = 'opacity 0.3s, transform 0.3s';
-    toast.style.transform = 'translateY(20px)';
-    if (type === 'success') {
-        toast.style.backgroundColor = '#28a745';
-    } else if (type === 'error') {
-        toast.style.backgroundColor = '#dc3545';
-    } else {
-        toast.style.backgroundColor = '#17a2b8';
-    }
-    document.body.appendChild(toast);
-    setTimeout(() => {
-        toast.style.opacity = '1';
-        toast.style.transform = 'translateY(0)';
-    }, 10);
-    setTimeout(() => {
-        toast.style.opacity = '0';
-        toast.style.transform = 'translateY(20px)';
-        setTimeout(() => {
-            if (document.body.contains(toast)) {
-                document.body.removeChild(toast);
-            }
-        }, 300);
-    }, 3000);
-}
-
-/**
- * Oculta a splash screen com uma animação de fade-out.
- */
 function hideSplashScreen() {
     const splash = document.getElementById('splashScreen');
     if (splash) {
@@ -140,12 +86,45 @@ function hideSplashScreen() {
     }
 }
 
-// --- LÓGICA DE SINCRONIZAÇÃO COM GOOGLE DRIVE (COM DEBOUNCE) ---
+function refreshCategoryFilterPills() {
+    const activeCategories = [...new Set(state.prayerTargets.map(t => t.category).filter(Boolean))];
+    if (state.filters.mainPanel.activeCategory && !activeCategories.includes(state.filters.mainPanel.activeCategory)) {
+        state.filters.mainPanel.activeCategory = null;
+    }
+    UI.renderCategoryFilters('mainCategoryFilters', activeCategories, state.filters.mainPanel.activeCategory);
 
-// Mapa para guardar os temporizadores do debounce para cada alvo
+    const allDailyTargets = [...state.dailyTargets.pending, ...state.dailyTargets.completed];
+    const dailyCategories = [...new Set(allDailyTargets.map(t => t.category).filter(Boolean))];
+    if (state.filters.dailyPanel.activeCategory && !dailyCategories.includes(state.filters.dailyPanel.activeCategory)) {
+        state.filters.dailyPanel.activeCategory = null;
+    }
+    UI.renderCategoryFilters('dailyCategoryFilters', dailyCategories, state.filters.dailyPanel.activeCategory);
+}
+
+function removeTargetFromDailyLists(targetId) {
+    state.dailyTargets.pending = state.dailyTargets.pending.filter(t => t.id !== targetId);
+    state.dailyTargets.completed = state.dailyTargets.completed.filter(t => (t.id || t.targetId) !== targetId);
+    state.dailyTargets.targetIds = state.dailyTargets.targetIds.filter(id => id !== targetId);
+}
+
+function resetFilterDOMInputs() {
+    ['searchDaily', 'searchMain', 'searchArchived', 'searchResolved'].forEach(id => {
+        const input = document.getElementById(id);
+        if (input) {
+            input.value = '';
+            const clearBtn = input.closest('.search-input-wrapper')?.querySelector('.clear-search-btn');
+            if (clearBtn) clearBtn.style.display = 'none';
+        }
+    });
+    ['showDeadlineOnly', 'showExpiredOnlyMain'].forEach(id => {
+        const checkbox = document.getElementById(id);
+        if (checkbox) checkbox.checked = false;
+    });
+}
+
+// --- Google Drive Sync ---
 const syncDebounceTimers = new Map();
 
-// Função auxiliar para encontrar o alvo em qualquer lista do estado
 const findTargetInState = (targetId) => {
     let target = state.prayerTargets.find(t => t.id === targetId);
     if (target) return { target, isArchived: false, panelId: 'mainPanel' };
@@ -156,179 +135,143 @@ const findTargetInState = (targetId) => {
     return { target: null, isArchived: null, panelId: null };
 };
 
-/**
- * Função central para sincronizar um alvo específico com o Google Drive.
- * @param {string} targetId - O ID do alvo a ser sincronizado.
- */
 async function syncTarget(targetId) {
-    if (!state.isDriveEnabled) {
-        console.warn("[Sync] Sincronização abortada: o serviço do Drive não está habilitado.");
-        return;
-    }
+    if (!state.isDriveEnabled) return;
 
     const { target, isArchived, panelId } = findTargetInState(targetId);
-    if (!target) {
-        console.error("syncTarget: Alvo não encontrado no estado para o ID:", targetId);
-        return;
-    }
+    if (!target) return;
 
     try {
         target.driveStatus = 'syncing';
         delete target.driveErrorMessage;
-        // Se a edição foi no painel diário, precisamos atualizar ele também
-        applyFiltersAndRender(panelId); 
-        applyDailyFiltersAndRender(); // Atualiza painel diário se necessário
+        applyFiltersAndRender(panelId);
+        applyDailyFiltersAndRender();
+        UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
 
         const result = await GoogleDriveService.backupTargetToDrive(target, target.googleDocId);
-
         if (result.success && result.docId !== target.googleDocId) {
             await Service.updateTargetField(state.user.uid, targetId, isArchived, { googleDocId: result.docId });
             target.googleDocId = result.docId;
         }
-        
         target.driveStatus = 'synced';
-        console.log(`Alvo '${target.title}' sincronizado com sucesso.`);
-
     } catch (error) {
-    console.error(`%c[App] Erro CRÍTICO ao sincronizar o alvo '${target.title}'.`, 'color: red; font-weight: bold;');
-    console.error('Objeto do Erro:', error);
-    target.driveStatus = 'error';
-    showToast(`Erro ao sincronizar "${target.title}" com o Drive.`, "error");
-} finally {
-    applyFiltersAndRender(panelId);
-    applyDailyFiltersAndRender(); // Atualiza painel diário
-}
+        console.error(`[Sync] Erro ao sincronizar '${target.title}':`, error);
+        target.driveStatus = 'error';
+        target.driveErrorMessage = error?.message || 'Erro desconhecido';
+        UI.showToast(`Erro ao sincronizar "${target.title}" com o Drive.`, 'error');
+    } finally {
+        applyFiltersAndRender(panelId);
+        applyDailyFiltersAndRender();
+        UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+    }
 }
 
-/**
- * Solicita uma sincronização para um alvo, aplicando um debounce.
- * @param {string} targetId - O ID do alvo a ser sincronizado.
- */
 function requestSync(targetId) {
+    if (!state.isDriveEnabled) return;
     if (syncDebounceTimers.has(targetId)) {
         clearTimeout(syncDebounceTimers.get(targetId));
     }
-
-    console.log(`[Debounce] Sincronização para o alvo ${targetId} agendada em 2 segundos.`);
     const timer = setTimeout(() => {
-        console.log(`[Debounce] Executando sincronização para o alvo ${targetId}.`);
         syncTarget(targetId);
         syncDebounceTimers.delete(targetId);
-    }, 2000); 
-
+    }, 2000);
     syncDebounceTimers.set(targetId, timer);
 }
 
-/**
- * Handler para forçar a sincronização de todos os alvos.
- */
 async function handleForceSync() {
+    if (!state.user) return;
     if (!state.isDriveEnabled) {
-        showToast("Conecte-se ao Google Drive para forçar a sincronização.", "error");
+        UI.showToast('Conecte-se ao Google Drive para sincronizar.', 'info');
         return;
     }
-    
-    if (!confirm("Deseja forçar a sincronização de todos os alvos com o Google Drive agora? Isso pode levar um momento.")) return;
+
+    if (!confirm('Deseja sincronizar todos os alvos com o Google Drive agora?')) return;
 
     const forceSyncButton = document.getElementById('forceDriveSyncButton');
-    forceSyncButton.disabled = true;
+    if (forceSyncButton) forceSyncButton.disabled = true;
 
     UI.updateDriveStatusUI('syncing', 'Iniciando sincronização...');
-    showToast("Iniciando sincronização manual completa...", "info");
+    UI.showToast('Iniciando sincronização com o Drive...', 'info');
 
     const allTargetsToSync = [...state.prayerTargets, ...state.archivedTargets, ...state.resolvedTargets];
     allTargetsToSync.forEach(t => {
         t.driveStatus = 'pending';
         delete t.driveErrorMessage;
     });
-    
+
     applyFiltersAndRender('mainPanel');
     applyFiltersAndRender('archivedPanel');
     applyFiltersAndRender('resolvedPanel');
     applyDailyFiltersAndRender();
+    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
 
     let hasErrors = false;
     try {
         for (let i = 0; i < allTargetsToSync.length; i++) {
             const target = allTargetsToSync[i];
             UI.updateDriveStatusUI('syncing', `Sincronizando ${i + 1} de ${allTargetsToSync.length}...`);
-            await new Promise(resolve => setTimeout(resolve, 200)); 
+            await new Promise(resolve => setTimeout(resolve, 200));
             await syncTarget(target.id);
-            if (target.driveStatus === 'error') {
-                hasErrors = true;
-            }
+            if (target.driveStatus === 'error') hasErrors = true;
         }
-        
-        if (hasErrors) {
-            showToast("Sincronização concluída com alguns erros.", "error");
-        } else {
-            showToast("Sincronização manual concluída com sucesso!", "success");
-        }
-
+        UI.showToast(
+            hasErrors ? 'Sincronização concluída com alguns erros.' : 'Sincronização concluída com sucesso!',
+            hasErrors ? 'error' : 'success'
+        );
     } catch (error) {
-        console.error("Erro inesperado durante a sincronização em massa:", error);
-        showToast("Ocorreu um erro inesperado durante a sincronização.", "error");
-        UI.updateDriveStatusUI('error', 'Falha na Sincronização');
+        console.error('Erro inesperado durante sincronização em massa:', error);
+        UI.showToast('Erro inesperado durante a sincronização.', 'error');
         hasErrors = true;
     } finally {
-        if (hasErrors) {
-            UI.updateDriveStatusUI('error', 'Falha em um ou mais itens');
-        } else {
-            UI.updateDriveStatusUI('connected');
-        }
-        forceSyncButton.disabled = false;
+        UI.updateDriveStatusUI(hasErrors ? 'error' : 'connected', hasErrors ? 'Falha em itens' : 'Drive sincronizado');
+        if (forceSyncButton) forceSyncButton.disabled = false;
     }
 }
 
-/**
- * Verifica se todos os alvos prioritários foram concluídos e atualiza a UI.
- */
 function checkAndCollapsePriorityPanel() {
     if (!state.user || !state.prayerTargets.length) {
         UI.updatePriorityPanelState(false);
         return;
     }
-
     const priorityTargets = state.prayerTargets.filter(t => t.isPriority);
     if (priorityTargets.length === 0) {
         UI.updatePriorityPanelState(false);
         return;
     }
-
     const completedTargetIds = new Set(state.dailyTargets.completed.map(t => t.id || t.targetId));
-    
-    const allPrioritiesCompleted = priorityTargets.every(pTarget => 
-        completedTargetIds.has(pTarget.id)
-    );
-
+    const allPrioritiesCompleted = priorityTargets.every(pTarget => completedTargetIds.has(pTarget.id));
     UI.updatePriorityPanelState(allPrioritiesCompleted);
 }
 
-// =================================================================
-// === LÓGICA DE AUTENTICAÇÃO E FLUXO DE DADOS ===
-// =================================================================
-
-// Fluxos de Autenticação e Drive separados na inicialização (DOM Content Loaded).
-
-// NOVO: Função para filtrar e renderizar o painel diário
-function applyDailyFiltersAndRender() {
-    const filters = state.filters.dailyPanel;
-    const searchTerm = filters.searchTerm;
-    const activeCategory = filters.activeCategory;
-
-    // Função local combinando filtro de texto e categoria
+// --- Filtros e Renderização ---
+function applyDailyFiltersAndRender(allowPopupCheck = false) {
+    const { searchTerm, activeCategory } = state.filters.dailyPanel;
     const filterFn = (target) => {
-        // 1. Filtro por Categoria
         if (activeCategory && target.category !== activeCategory) return false;
-        
-        // 2. Filtro por Texto (usa o helper refatorado)
         return checkSearchTermMatch(target, searchTerm);
     };
 
     const filteredPending = state.dailyTargets.pending.filter(filterFn);
     const filteredCompleted = state.dailyTargets.completed.filter(filterFn);
 
-    UI.renderDailyTargets(filteredPending, filteredCompleted, state.dailyTargets);
+    const canShowPopup = Boolean(
+        allowPopupCheck &&
+        !state.completionPopupShownToday &&
+        !searchTerm &&
+        !activeCategory &&
+        state.dailyTargets.pending.length === 0 &&
+        state.dailyTargets.completed.length > 0
+    );
+
+    UI.renderDailyTargets(filteredPending, filteredCompleted, state.dailyTargets, {
+        allowCompletionPopup: canShowPopup
+    });
+
+    if (canShowPopup) {
+        state.completionPopupShownToday = true;
+    }
+
+    updateFloatingNavVisibility(state);
 }
 
 function applyFiltersAndRender(panelId) {
@@ -342,51 +285,71 @@ function applyFiltersAndRender(panelId) {
     if (panelId === 'archivedPanel') sourceData = state.archivedTargets;
     if (panelId === 'resolvedPanel') sourceData = state.resolvedTargets;
 
-    let filteredData = sourceData.filter(target => {
-        const searchTerm = panelFilters.searchTerm;
-        
-        // USO DA REFATORAÇÃO (PRIORIDADE 3): Usa helper para verificar correspondência de texto
-        if (!checkSearchTermMatch(target, searchTerm)) return false;
+    const filteredData = sourceData.filter(target => {
+        if (!checkSearchTermMatch(target, panelFilters.searchTerm)) return false;
 
         if (panelId === 'mainPanel') {
-            const activeCategory = panelFilters.activeCategory;
-            if (activeCategory && target.category !== activeCategory) {
-                return false;
-            }
-            
+            if (panelFilters.activeCategory && target.category !== panelFilters.activeCategory) return false;
+
             const now = new Date();
-            const todayUTCStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+            const todayLocalStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
             if (panelFilters.showDeadlineOnly && !target.hasDeadline) return false;
             if (panelFilters.showExpiredOnly) {
-                if (!target.hasDeadline || !target.deadlineDate || target.deadlineDate.getTime() >= todayUTCStart.getTime()) {
-                    return false;
-                }
+                if (!target.hasDeadline || !target.deadlineDate) return false;
+                const deadlineLocal = new Date(
+                    target.deadlineDate.getUTCFullYear(),
+                    target.deadlineDate.getUTCMonth(),
+                    target.deadlineDate.getUTCDate()
+                );
+                if (deadlineLocal.getTime() >= todayLocalStart.getTime()) return false;
             }
         }
-        
-        if (panelFilters.startDate) {
-            const startDate = new Date(panelFilters.startDate + 'T00:00:00Z');
-            if (target.date < startDate) return false;
-        }
-        if (panelFilters.endDate) {
-            const endDate = new Date(panelFilters.endDate + 'T23:59:59Z');
-            if (target.date > endDate) return false;
-        }
-
         return true;
     });
 
     const { currentPage, targetsPerPage } = panelState;
-    const startIndex = (currentPage - 1) * targetsPerPage;
+    const totalPages = Math.max(1, Math.ceil(filteredData.length / targetsPerPage));
+    if (currentPage > totalPages) {
+        panelState.currentPage = totalPages;
+    }
+    const startIndex = (panelState.currentPage - 1) * targetsPerPage;
     const paginatedData = filteredData.slice(startIndex, startIndex + targetsPerPage);
 
     switch (panelId) {
-        case 'mainPanel': UI.renderTargets(paginatedData, filteredData.length, currentPage, targetsPerPage); break;
-        case 'archivedPanel': UI.renderArchivedTargets(paginatedData, filteredData.length, currentPage, targetsPerPage); break;
-        case 'resolvedPanel': UI.renderResolvedTargets(paginatedData, filteredData.length, currentPage, targetsPerPage); break;
+        case 'mainPanel':
+            UI.renderTargets(paginatedData, filteredData.length, panelState.currentPage, targetsPerPage, state.dailyTargets);
+            break;
+        case 'archivedPanel':
+            UI.renderArchivedTargets(paginatedData, filteredData.length, panelState.currentPage, targetsPerPage, state.dailyTargets);
+            break;
+        case 'resolvedPanel':
+            UI.renderResolvedTargets(paginatedData, filteredData.length, panelState.currentPage, targetsPerPage, state.dailyTargets);
+            break;
     }
 }
 
+function updateManualModalResults() {
+    const dailyTargetIds = new Set(state.dailyTargets.targetIds || []);
+    const availableTargets = state.prayerTargets.filter(target => !dailyTargetIds.has(target.id));
+    const categories = [...new Set(availableTargets.map(t => t.category).filter(Boolean))];
+    const { searchTerm, activeCategory } = state.filters.manualModal;
+
+    if (searchTerm.trim() === '' && !activeCategory) {
+        const suggestedTargets = [...availableTargets]
+            .sort((a, b) => (b.date?.getTime() || 0) - (a.date?.getTime() || 0))
+            .slice(0, 5);
+        UI.renderManualSearchResults([], '', suggestedTargets, categories, null);
+        return;
+    }
+
+    const filtered = availableTargets.filter(t => {
+        if (activeCategory && t.category !== activeCategory) return false;
+        return checkSearchTermMatch(t, searchTerm);
+    });
+    UI.renderManualSearchResults(filtered, searchTerm, [], categories, activeCategory);
+}
+
+// --- Carga Inicial & Logout ---
 async function loadDataForUser(user) {
     try {
         const [prayerData, archivedData, perseveranceData, weeklyData] = await Promise.all([
@@ -400,72 +363,71 @@ async function loadDataForUser(user) {
             const today = new Date();
             const yesterday = new Date();
             yesterday.setUTCDate(today.getUTCDate() - 1);
-
             const todayStr = getISODateString(today);
             const yesterdayStr = getISODateString(yesterday);
             const lastDateStr = getISODateString(perseveranceData.lastInteractionDate);
 
             if (lastDateStr !== todayStr && lastDateStr !== yesterdayStr) {
                 await Service.resetConsecutiveDays(user.uid);
-                perseveranceData.consecutiveDays = 0; 
-                showToast("Sua sequência de perseverança foi reiniciada por inatividade.", "info");
+                perseveranceData.consecutiveDays = 0;
+                UI.showToast('Sua sequência foi reiniciada por inatividade.', 'info');
             }
         }
 
+        const initialDriveStatus = state.isDriveEnabled ? 'pending' : null;
         state.user = user;
-        state.prayerTargets = prayerData.map(t => ({ ...t, driveStatus: 'pending' }));
-        const allArchived = archivedData.map(t => ({ ...t, driveStatus: 'pending' }));
+        state.prayerTargets = prayerData.map(t => ({ ...t, driveStatus: initialDriveStatus }));
+        const allArchived = archivedData.map(t => ({ ...t, driveStatus: initialDriveStatus }));
         state.archivedTargets = allArchived.filter(t => !t.resolved);
         state.resolvedTargets = allArchived.filter(t => t.resolved);
-        
-        const activeCategories = [...new Set(state.prayerTargets.map(t => t.category).filter(Boolean))];
-        UI.renderCategoryFilters('mainCategoryFilters', activeCategories);
-        
+
         state.perseveranceData = perseveranceData;
         state.weeklyPrayerData = weeklyData;
-        const dailyTargetsData = await Service.loadDailyTargets(user.uid, state.prayerTargets);
-        state.dailyTargets = dailyTargetsData;
+        state.dailyTargets = await Service.loadDailyTargets(user.uid, state.prayerTargets);
+        state.completionPopupShownToday = state.dailyTargets.pending.length === 0 && state.dailyTargets.completed.length > 0;
 
-        // NOVO: Gerar filtros de categoria para o painel do dia
-        const allDailyTargets = [...state.dailyTargets.pending, ...state.dailyTargets.completed];
-        const dailyCategories = [...new Set(allDailyTargets.map(t => t.category).filter(Boolean))];
-        UI.renderCategoryFilters('dailyCategoryFilters', dailyCategories);
+        refreshCategoryFilterPills();
+
+        const params = new URLSearchParams(window.location.search);
+        const requestedPanel = params.get('panel');
+        const initialPanel = ALLOWED_PANELS.includes(requestedPanel) ? requestedPanel : 'dailySection';
 
         applyFiltersAndRender('mainPanel');
         applyFiltersAndRender('archivedPanel');
         applyFiltersAndRender('resolvedPanel');
-        
-        // Substituído renderização direta por chamada com filtro para inicializar corretamente
-        applyDailyFiltersAndRender();
-        
         UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+        UI.showPanel(initialPanel);
+        applyDailyFiltersAndRender(false);
         UI.updatePerseveranceUI(state.perseveranceData);
         UI.updateWeeklyChart(state.weeklyPrayerData);
-        UI.showPanel('dailySection');
+        setDefaultNewTargetDate();
 
         if (state.isDriveEnabled) {
-            console.log('[App] Iniciando sincronização em massa para todos os alvos...');
-            showToast('Iniciando sincronização com o Google Drive...', 'info');
-            handleForceSync();
+            UI.updateDriveStatusUI('connected');
         } else {
             UI.updateDriveStatusUI('disconnected');
         }
-        
+
         const now = new Date();
-        const todayUTCStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-        const expiredTargets = state.prayerTargets.filter(target =>
-            target.hasDeadline && target.deadlineDate && target.deadlineDate.getTime() < todayUTCStart.getTime()
-        );
+        const todayLocalStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const expiredTargets = state.prayerTargets.filter(target => {
+            if (!target.hasDeadline || !target.deadlineDate) return false;
+            const deadlineLocal = new Date(
+                target.deadlineDate.getUTCFullYear(),
+                target.deadlineDate.getUTCMonth(),
+                target.deadlineDate.getUTCDate()
+            );
+            return deadlineLocal.getTime() < todayLocalStart.getTime();
+        });
         if (expiredTargets.length > 0) {
             UI.showExpiredTargetsToast(expiredTargets);
         }
-        updateFloatingNavVisibility(state);
 
         checkAndCollapsePriorityPanel();
-
+        updateFloatingNavVisibility(state);
     } catch (error) {
-        console.error("[App] Error during data loading process:", error);
-        showToast("Ocorreu um erro crítico ao carregar seus dados.", "error");
+        console.error('[App] Erro crítico ao carregar dados:', error);
+        UI.showToast('Ocorreu um erro ao carregar seus dados.', 'error');
         handleLogoutState();
     } finally {
         hideSplashScreen();
@@ -473,69 +435,83 @@ async function loadDataForUser(user) {
 }
 
 function handleLogoutState() {
-    state = { user: null, prayerTargets: [], archivedTargets: [], resolvedTargets: [], perseveranceData: { consecutiveDays: 0, recordDays: 0, lastInteractionDate: null }, weeklyPrayerData: { weekId: null, interactions: {} }, dailyTargets: { pending: [], completed: [], targetIds: [] }, pagination: { mainPanel: { currentPage: 1, targetsPerPage: 10 }, archivedPanel: { currentPage: 1, targetsPerPage: 10 }, resolvedPanel: { currentPage: 1, targetsPerPage: 10 }}, filters: { mainPanel: { searchTerm: '', showDeadlineOnly: false, showExpiredOnly: false, startDate: null, endDate: null, activeCategory: null }, archivedPanel: { searchTerm: '', startDate: null, endDate: null }, resolvedPanel: { searchTerm: '' }, dailyPanel: { searchTerm: '', activeCategory: null } }, isDriveEnabled: false };
-    UI.renderTargets([], 0, 1, 10); UI.renderArchivedTargets([], 0, 1, 10); UI.renderResolvedTargets([], 0, 1, 10); UI.renderDailyTargets([], []); UI.resetPerseveranceUI(); UI.resetWeeklyChart(); UI.showPanel('authSection');
-    UI.updateDriveStatusUI('disconnected');
+    state = getInitialState();
+    resetFilterDOMInputs();
+    UI.renderTargets([], 0, 1, 10, state.dailyTargets);
+    UI.renderArchivedTargets([], 0, 1, 10, state.dailyTargets);
+    UI.renderResolvedTargets([], 0, 1, 10, state.dailyTargets);
+    UI.renderDailyTargets([], [], state.dailyTargets);
+    UI.renderPriorityTargets([], state.dailyTargets);
+    UI.resetPerseveranceUI();
+    UI.resetWeeklyChart();
+    UI.showPanel('authSection');
+    UI.updateDriveStatusUI('hidden');
     updateFloatingNavVisibility(state);
 }
 
+// --- Ações Principais ---
 async function handleAddNewTarget(event) {
     event.preventDefault();
-    if (!state.user) return showToast("Você precisa estar logado.", "error");
+    if (!state.user) return UI.showToast('Você precisa estar logado.', 'error');
+
     const title = document.getElementById('title').value.trim();
-    if (!title) return showToast("O título é obrigatório.", "error");
+    if (!title) return UI.showToast('O título é obrigatório.', 'error');
+
     const hasDeadline = document.getElementById('hasDeadline').checked;
     const deadlineValue = document.getElementById('deadlineDate').value;
-    if (hasDeadline && !deadlineValue) return showToast("Selecione uma data para o prazo.", "error");
-    const isPriority = document.getElementById('isPriority').checked;
+    if (hasDeadline && !deadlineValue) return UI.showToast('Selecione uma data limite.', 'error');
 
-    const newTarget = {
-        title: title,
+    const dateValue = document.getElementById('date').value || formatDateToISO(new Date());
+    const newTargetData = {
+        title,
         details: document.getElementById('details').value.trim(),
-        date: new Date(document.getElementById('date').value + 'T12:00:00Z'),
-        hasDeadline: hasDeadline,
+        date: new Date(dateValue + 'T12:00:00Z'),
+        hasDeadline,
         deadlineDate: hasDeadline ? new Date(deadlineValue + 'T12:00:00Z') : null,
         category: document.getElementById('categorySelect').value,
         observations: [],
         resolved: false,
-        isPriority: isPriority,
-        googleDocId: null 
+        isPriority: document.getElementById('isPriority').checked,
+        googleDocId: null
     };
+
     try {
-        await Service.addNewPrayerTarget(state.user.uid, newTarget);
-        showToast("Alvo adicionado com sucesso!", "success");
+        const newId = await Service.addNewPrayerTarget(state.user.uid, newTargetData);
+        const createdTarget = {
+            ...newTargetData,
+            id: newId,
+            driveStatus: state.isDriveEnabled ? 'pending' : null
+        };
+
+        state.prayerTargets.unshift(createdTarget);
+        state.prayerTargets.sort((a, b) => (b.date?.getTime() || 0) - (a.date?.getTime() || 0));
+
         document.getElementById('prayerForm').reset();
-        document.getElementById('deadlineContainer').style.display = 'none';
+        document.getElementById('deadlineContainer').classList.add('is-hidden');
+        setDefaultNewTargetDate();
 
-        await loadDataForUser(state.user);
-        
-        const newTargetInState = state.prayerTargets.find(t => t.title === newTarget.title && !t.googleDocId);
-
-        if (newTargetInState) {
-            console.log(`[App] Disparando sincronização IMEDIATA para o novo alvo ID: ${newTargetInState.id}`);
-            await syncTarget(newTargetInState.id);
-        } else {
-            console.error("[App] Não foi possível encontrar o alvo recém-criado no estado para iniciar a sincronização.");
-        }
-
+        refreshCategoryFilterPills();
+        state.pagination.mainPanel.currentPage = 1;
+        applyFiltersAndRender('mainPanel');
+        UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+        checkAndCollapsePriorityPanel();
         UI.showPanel('mainPanel');
+        updateFloatingNavVisibility(state);
+        UI.showToast('Alvo adicionado com sucesso!', 'success');
+
+        if (state.isDriveEnabled && newId) {
+            syncTarget(newId);
+        }
     } catch (error) {
-        console.error("Erro ao adicionar novo alvo:", error);
-        showToast("Falha ao adicionar alvo: " + error.message, "error");
+        console.error('Erro ao adicionar novo alvo:', error);
+        UI.showToast('Falha ao adicionar alvo: ' + error.message, 'error');
     }
 }
 
-// =================================================================
-// === Handlers de Ação Dedicados ===
-// =================================================================
-
 async function handlePray(targetId) {
     const targetToPray = state.prayerTargets.find(t => t.id === targetId);
-    
-    // GUARD SÍNCRONO: Retorna se alvo não existir ou JÁ ESTIVER no array completed
     if (!targetToPray || state.dailyTargets.completed.some(t => t.id === targetId)) return;
 
-    // 1. MUTAÇÃO DE ESTADO SÍNCRONA (Garante integridade antes da UI)
     const targetIndex = state.dailyTargets.pending.findIndex(t => t.id === targetId);
     if (targetIndex > -1) {
         const [movedTarget] = state.dailyTargets.pending.splice(targetIndex, 1);
@@ -544,37 +520,25 @@ async function handlePray(targetId) {
         state.dailyTargets.completed.push(targetToPray);
     }
 
-    // 2. ISOLAMENTO DE UI: Prepara elementos para animação e bloqueia cliques fantasmas
     const targetEls = document.querySelectorAll(`[data-target-id="${targetId}"]`);
     let willAnimate = false;
-
     targetEls.forEach(el => {
         if (!el.classList.contains('completed-target')) {
-            // Trava interações no DOM imediatamente
-            el.querySelectorAll('button').forEach(btn => btn.disabled = true);
-            
-            // Setup de Reflow para Max-Height Transition
-            el.style.maxHeight = el.scrollHeight + 'px'; // Define altura exata inicial
-            void el.offsetHeight; // Força recálculo do navegador
-            
-            // Aplica classe que inicia a transição para 48px e cor cinza
+            el.querySelectorAll('button').forEach(btn => { btn.disabled = true; });
             el.classList.add('collapsing-state');
             willAnimate = true;
         }
     });
 
-    // 3. SEPARAÇÃO DA RENDERIZAÇÃO: Segura apenas o re-render visual
     if (willAnimate) {
-        // Aguardamos 400ms para a transição CSS terminar
-        await new Promise(resolve => setTimeout(resolve, 400));
+        await new Promise(resolve => setTimeout(resolve, 350));
     }
 
-    // 4. RECONCILIAÇÃO VISUAL: Atualiza o DOM para refletir o estado real
-    applyDailyFiltersAndRender();
+    applyDailyFiltersAndRender(true);
     UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
-    showToast(`Oração por "${targetToPray.title}" registrada!`, "success");
+    checkAndCollapsePriorityPanel();
+    UI.showToast(`Oração por "${targetToPray.title}" registrada!`, 'success');
 
-    // 5. ATUALIZAÇÃO DO BACKEND (Prossegue assincronamente sem bloquear UX)
     try {
         await Service.updateDailyTargetStatus(state.user.uid, targetId, true);
         const { isNewRecord } = await Service.recordUserInteraction(state.user.uid, state.perseveranceData, state.weeklyPrayerData);
@@ -589,82 +553,117 @@ async function handlePray(targetId) {
 
         if (targetToPray.isPriority) {
             const priorityTargets = state.prayerTargets.filter(t => t.isPriority);
-            const allPriorityPrayed = priorityTargets.every(p =>
+            const allPriorityPrayed = priorityTargets.length > 0 && priorityTargets.every(p =>
                 state.dailyTargets.completed.some(c => c.id === p.id)
             );
             if (allPriorityPrayed) {
                 setTimeout(() => {
-                    showToast("Parabéns! Você orou por todos os seus alvos prioritários de hoje!", "info");
-                }, 500);
+                    UI.showToast('Todos os alvos prioritários de hoje foram orados!', 'info');
+                }, 400);
             }
         }
     } catch (error) {
         console.error("Erro ao processar 'Orei!':", error);
-        showToast("Erro ao registrar oração. Desfazendo.", "error");
+        UI.showToast('Erro ao registrar oração. Desfazendo.', 'error');
         const completedIndex = state.dailyTargets.completed.findIndex(t => t.id === targetId);
         if (completedIndex > -1) {
             const [revertedTarget] = state.dailyTargets.completed.splice(completedIndex, 1);
             if (state.dailyTargets.targetIds.includes(targetId)) {
-                 state.dailyTargets.pending.unshift(revertedTarget);
+                state.dailyTargets.pending.unshift(revertedTarget);
             }
         }
-        applyDailyFiltersAndRender();
+        applyDailyFiltersAndRender(false);
         UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+        checkAndCollapsePriorityPanel();
     }
 }
 
 async function handleResolveTarget(target) {
-    if (!confirm("Marcar como respondido?")) return;
+    if (!confirm('Marcar este alvo como respondido?')) return;
     const index = state.prayerTargets.findIndex(t => t.id === target.id);
     if (index === -1) return;
-    
+
+    const prevDailySnapshot = {
+        pending: [...state.dailyTargets.pending],
+        completed: [...state.dailyTargets.completed],
+        targetIds: [...state.dailyTargets.targetIds]
+    };
+
     const [targetToResolve] = state.prayerTargets.splice(index, 1);
     targetToResolve.resolved = true;
     targetToResolve.resolutionDate = new Date();
     state.resolvedTargets.unshift(targetToResolve);
+    removeTargetFromDailyLists(target.id);
+
+    refreshCategoryFilterPills();
     applyFiltersAndRender('mainPanel');
     applyFiltersAndRender('resolvedPanel');
+    applyDailyFiltersAndRender(false);
+    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+    checkAndCollapsePriorityPanel();
 
     try {
         await Service.markAsResolved(state.user.uid, targetToResolve);
-        showToast("Alvo marcado como respondido!", "success");
+        UI.showToast('Alvo marcado como respondido!', 'success');
         requestSync(target.id);
     } catch (error) {
-        showToast("Erro ao salvar a alteração. A ação será desfeita.", "error");
+        UI.showToast('Erro ao salvar a alteração. A ação será desfeita.', 'error');
         state.resolvedTargets.shift();
         state.prayerTargets.splice(index, 0, targetToResolve);
+        state.dailyTargets = prevDailySnapshot;
+        refreshCategoryFilterPills();
         applyFiltersAndRender('mainPanel');
         applyFiltersAndRender('resolvedPanel');
+        applyDailyFiltersAndRender(false);
+        UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+        checkAndCollapsePriorityPanel();
     }
 }
 
 async function handleArchiveTarget(target) {
-    if (!confirm("Arquivar este alvo?")) return;
+    if (!confirm('Arquivar este alvo?')) return;
     const index = state.prayerTargets.findIndex(t => t.id === target.id);
     if (index === -1) return;
+
+    const prevDailySnapshot = {
+        pending: [...state.dailyTargets.pending],
+        completed: [...state.dailyTargets.completed],
+        targetIds: [...state.dailyTargets.targetIds]
+    };
 
     const [targetToArchive] = state.prayerTargets.splice(index, 1);
     targetToArchive.archived = true;
     targetToArchive.archivedDate = new Date();
     state.archivedTargets.unshift(targetToArchive);
+    removeTargetFromDailyLists(target.id);
+
+    refreshCategoryFilterPills();
     applyFiltersAndRender('mainPanel');
     applyFiltersAndRender('archivedPanel');
+    applyDailyFiltersAndRender(false);
+    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+    checkAndCollapsePriorityPanel();
 
     try {
         await Service.archiveTarget(state.user.uid, targetToArchive);
-        showToast("Alvo arquivado.", "info");
+        UI.showToast('Alvo arquivado.', 'info');
         requestSync(target.id);
     } catch (error) {
-        showToast("Erro ao salvar a alteração. A ação será desfeita.", "error");
+        UI.showToast('Erro ao salvar a alteração. A ação será desfeita.', 'error');
         state.archivedTargets.shift();
         state.prayerTargets.splice(index, 0, targetToArchive);
+        state.dailyTargets = prevDailySnapshot;
+        refreshCategoryFilterPills();
         applyFiltersAndRender('mainPanel');
         applyFiltersAndRender('archivedPanel');
+        applyDailyFiltersAndRender(false);
+        UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+        checkAndCollapsePriorityPanel();
     }
 }
 
 async function handleDeleteArchivedTarget(targetId) {
-    if (!confirm("EXCLUIR PERMANENTEMENTE? Esta ação não pode ser desfeita.")) return;
+    if (!confirm('EXCLUIR PERMANENTEMENTE? Esta ação não pode ser desfeita.')) return;
     const index = state.archivedTargets.findIndex(t => t.id === targetId);
     if (index === -1) return;
 
@@ -673,9 +672,9 @@ async function handleDeleteArchivedTarget(targetId) {
 
     try {
         await Service.deleteArchivedTarget(state.user.uid, targetId);
-        showToast("Alvo excluído permanentemente.", "info");
+        UI.showToast('Alvo excluído permanentemente.', 'info');
     } catch (error) {
-        showToast("Erro ao excluir. O item será restaurado.", "error");
+        UI.showToast('Erro ao excluir. O item será restaurado.', 'error');
         state.archivedTargets.splice(index, 0, deletedTarget);
         applyFiltersAndRender('archivedPanel');
     }
@@ -683,97 +682,90 @@ async function handleDeleteArchivedTarget(targetId) {
 
 async function handleAddObservation(target, isArchived, panelId, targetCard) {
     if (!targetCard) return;
-    const textInput = targetCard.querySelector('.obs-text-input');
-    const dateInput = targetCard.querySelector('.obs-date-input');
+    const text = targetCard.querySelector('.obs-text-input')?.value.trim() || '';
+    const dateStr = targetCard.querySelector('.obs-date-input')?.value || '';
+    if (!text || !dateStr) return UI.showToast('Preencha o texto e a data.', 'error');
 
-    const text = textInput ? textInput.value.trim() : '';
-    const dateStr = dateInput ? dateInput.value : '';
-    if (!text || !dateStr) return showToast("Preencha o texto e a data.", "error");
-    
     const newObservation = { text, date: new Date(dateStr + 'T12:00:00Z'), isSubTarget: false };
-    
     if (!target.observations) target.observations = [];
     target.observations.push(newObservation);
-    
+
     UI.toggleAddObservationForm(target.id, targetCard);
     applyFiltersAndRender(panelId);
-    
-    if (state.dailyTargets.pending.find(t => t.id === target.id) || state.dailyTargets.completed.find(t => t.id === target.id)) {
-        applyDailyFiltersAndRender();
-    }
+    applyDailyFiltersAndRender(false);
+    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
 
     try {
         await Service.addObservationToTarget(state.user.uid, target.id, isArchived, newObservation);
-        showToast("Observação adicionada.", "success");
-        requestSync(target.id); 
-    } catch(error) {
-        showToast("Falha ao salvar. A alteração será desfeita.", "error");
+        UI.showToast('Observação adicionada.', 'success');
+        requestSync(target.id);
+    } catch (error) {
+        UI.showToast('Falha ao salvar. A alteração será desfeita.', 'error');
         target.observations.pop();
         applyFiltersAndRender(panelId);
-        applyDailyFiltersAndRender();
+        applyDailyFiltersAndRender(false);
+        UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
     }
 }
 
 async function handleSaveCategory(target, isArchived, panelId, targetCard) {
     if (!targetCard) return;
-    const selectEl = targetCard.querySelector('.cat-select-input');
-    const newCategory = selectEl ? selectEl.value : '';
+    const newCategory = targetCard.querySelector('.cat-select-input')?.value || '';
     const oldCategory = target.category;
-    
+
     target.category = newCategory;
     UI.toggleEditCategoryForm(target.id, '', targetCard);
+    refreshCategoryFilterPills();
     applyFiltersAndRender(panelId);
-    applyDailyFiltersAndRender();
+    applyDailyFiltersAndRender(false);
+    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
 
     try {
         await Service.updateTargetField(state.user.uid, target.id, isArchived, { category: newCategory });
-        showToast("Categoria atualizada.", "success");
+        UI.showToast('Categoria atualizada.', 'success');
         requestSync(target.id);
-    } catch(error) {
-        showToast("Falha ao salvar. A alteração foi desfeita.", "error");
+    } catch (error) {
+        UI.showToast('Falha ao salvar. A alteração foi desfeita.', 'error');
         target.category = oldCategory;
+        refreshCategoryFilterPills();
         applyFiltersAndRender(panelId);
-        applyDailyFiltersAndRender();
+        applyDailyFiltersAndRender(false);
+        UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
     }
 }
 
 async function handleTogglePriority(target) {
     const newStatus = !target.isPriority;
     const oldStatus = target.isPriority;
-    
+
     target.isPriority = newStatus;
     applyFiltersAndRender('mainPanel');
     UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+    checkAndCollapsePriorityPanel();
 
     try {
         await Service.updateTargetField(state.user.uid, target.id, false, { isPriority: newStatus });
-        showToast(newStatus ? "Alvo marcado como prioritário." : "Alvo removido dos prioritários.", "info");
+        UI.showToast(newStatus ? 'Alvo marcado como prioritário.' : 'Alvo removido dos prioritários.', 'info');
         requestSync(target.id);
     } catch (error) {
-        showToast("Erro ao salvar. A alteração foi desfeita.", "error");
+        UI.showToast('Erro ao salvar. A alteração foi desfeita.', 'error');
         target.isPriority = oldStatus;
         applyFiltersAndRender('mainPanel');
         UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+        checkAndCollapsePriorityPanel();
     }
 }
 
-
-// ===============================================
-// === PONTO DE ENTRADA DA APLICAÇÃO E EVENTOS ===
-// ===============================================
+// --- Ponto de Entrada ---
 document.addEventListener('DOMContentLoaded', () => {
-    // Inicializa os inputs de busca com botão limpar
+    UI.initThemeToggle('btnThemeToggle');
     UI.setupClearableSearchInputs();
+    setDefaultNewTargetDate();
 
     Auth.initializeAuth(async (user) => {
         if (user) {
             UI.updateAuthUI(user);
-            try {
-                await loadDataForUser(user);
-            } catch (error) {
-                console.error("[App] Erro crítico durante o carregamento dos dados.", error);
-                handleLogoutState();
-            }
+            await loadDataForUser(user);
         } else {
             UI.updateAuthUI(null);
             handleLogoutState();
@@ -781,126 +773,188 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // --- Listeners de Ações Gerais (Refatorados com Optional Chaining) ---
+    // Login acessível (<form> único submit, sem listener click duplicado)
     document.getElementById('loginIconWrapper')?.addEventListener('click', () => {
-        document.getElementById('loginIconWrapper').style.display = 'none';
-        document.getElementById('emailAuthContainer').style.display = 'block';
+        document.getElementById('loginIconWrapper')?.classList.add('is-hidden');
+        const form = document.getElementById('emailAuthContainer');
+        form?.classList.remove('is-hidden');
+        document.getElementById('loginEmail')?.focus();
     });
 
-    document.getElementById('btnEmailSignIn')?.addEventListener('click', async () => {
+    document.getElementById('emailAuthContainer')?.addEventListener('submit', async (event) => {
+        event.preventDefault();
         const email = document.getElementById('loginEmail').value.trim();
         const password = document.getElementById('loginPassword').value.trim();
-        if(!email || !password) return showToast("Preencha e-mail e senha.", "error");
+        if (!email || !password) return UI.showToast('Preencha e-mail e senha.', 'error');
 
         try {
             await Auth.signInWithEmailAndPassword(email, password);
             const passInput = document.getElementById('loginPassword');
-            if (passInput) passInput.value = ''; 
+            if (passInput) passInput.value = '';
         } catch (error) {
-            showToast("Credenciais inválidas.", "error");
+            UI.showToast('Credenciais inválidas.', 'error');
         }
     });
 
+    // Conexão Google Drive (com guarda de autenticação)
     document.getElementById('btnConnectDrive')?.addEventListener('click', async () => {
+        if (!state.user) return UI.showToast('Faça login antes de conectar ao Drive.', 'info');
         try {
             UI.updateDriveStatusUI('syncing', 'Conectando...');
             await GoogleDriveService.authorizeDrive();
             state.isDriveEnabled = true;
             UI.updateDriveStatusUI('connected');
-            showToast("Drive conectado com sucesso!", "success");
-            handleForceSync(); 
+            UI.showToast('Drive conectado com sucesso!', 'success');
+            handleForceSync();
         } catch (error) {
-            console.error("Erro no GIS:", error);
+            console.error('Erro no GIS:', error);
             UI.updateDriveStatusUI('disconnected');
-            showToast("Erro ao conectar com o Drive.", "error");
+            UI.showToast(error?.message || 'Erro ao conectar com o Drive.', 'error');
         }
     });
 
-    // Listeners essenciais e de utilitários mantidos e blindados
+    // Formulário novo alvo
     document.getElementById('prayerForm')?.addEventListener('submit', handleAddNewTarget);
-    
-    document.getElementById('refreshDaily')?.addEventListener('click', async () => { if(confirm("Deseja gerar uma nova lista de alvos para hoje? A lista atual será substituída.")) { await Service.forceGenerateDailyTargets(state.user.uid, state.prayerTargets); await loadDataForUser(state.user); showToast("Nova lista gerada!", "success"); } });
-    document.getElementById('copyDaily')?.addEventListener('click', () => { const text = state.dailyTargets.pending.map(t => `- ${t.title}`).join('\n'); navigator.clipboard.writeText(text); showToast("Alvos pendentes copiados!", "success"); });
-    document.getElementById('viewDaily')?.addEventListener('click', () => { const allTargets = [...state.dailyTargets.pending, ...state.dailyTargets.completed]; const html = UI.generateViewHTML(allTargets, "Alvos do Dia"); const newWindow = window.open(); newWindow.document.write(html); newWindow.document.close(); });
-    
-    document.getElementById('searchDaily')?.addEventListener('input', e => {
-        state.filters.dailyPanel.searchTerm = e.target.value;
-        applyDailyFiltersAndRender();
+    document.getElementById('hasDeadline')?.addEventListener('change', e => {
+        document.getElementById('deadlineContainer')?.classList.toggle('is-hidden', !e.target.checked);
     });
 
-    // RESTAURADO E BLINDADO: Modal de Adicionar Alvo Manualmente
+    // Ações diárias
+    document.getElementById('refreshDaily')?.addEventListener('click', async () => {
+        if (!state.user) return;
+        if (!confirm('Deseja gerar uma nova lista de alvos para hoje? A lista atual será substituída.')) return;
+        try {
+            await Service.forceGenerateDailyTargets(state.user.uid, state.prayerTargets);
+            state.dailyTargets = await Service.loadDailyTargets(state.user.uid, state.prayerTargets);
+            state.completionPopupShownToday = false;
+            refreshCategoryFilterPills();
+            applyDailyFiltersAndRender(false);
+            UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+            checkAndCollapsePriorityPanel();
+            UI.showToast('Nova lista gerada!', 'success');
+        } catch (error) {
+            UI.showToast('Erro ao renovar a lista do dia.', 'error');
+        }
+    });
+
+    document.getElementById('copyDaily')?.addEventListener('click', async () => {
+        const pending = state.dailyTargets.pending;
+        if (!pending || pending.length === 0) {
+            UI.showToast('Não há alvos pendentes para copiar.', 'info');
+            return;
+        }
+        const text = pending.map(t => `- ${t.title}`).join('\n');
+        try {
+            await navigator.clipboard.writeText(text);
+            UI.showToast('Alvos pendentes copiados!', 'success');
+        } catch (error) {
+            UI.showToast('Não foi possível copiar automaticamente.', 'error');
+        }
+    });
+
+    document.getElementById('viewDaily')?.addEventListener('click', () => {
+        const allTargets = [...state.dailyTargets.pending, ...state.dailyTargets.completed];
+        const html = UI.generateViewHTML(allTargets, 'Alvos do Dia');
+        const newWindow = window.open();
+        if (!newWindow) {
+            UI.showToast('Pop-up bloqueado pelo navegador. Permita pop-ups para visualizar.', 'error');
+            return;
+        }
+        newWindow.document.write(html);
+        newWindow.document.close();
+    });
+
+    document.getElementById('searchDaily')?.addEventListener('input', e => {
+        state.filters.dailyPanel.searchTerm = e.target.value;
+        applyDailyFiltersAndRender(false);
+    });
+
+    // Modal Manual (Bottom Sheet mobile)
     document.getElementById('addManualTargetButton')?.addEventListener('click', () => {
-        const dailyTargetIds = new Set(state.dailyTargets.targetIds || []);
-        const availableTargets = state.prayerTargets.filter(target => !dailyTargetIds.has(target.id));
-        
-        const suggestedTargets = [...availableTargets]
-            .sort((a, b) => b.date.getTime() - a.date.getTime())
-            .slice(0, 3);
-        
-        const categories = [...new Set(availableTargets.map(t => t.category).filter(Boolean))];
-        
-        UI.renderManualSearchResults([], '', suggestedTargets, categories);
+        state.filters.manualModal = { searchTerm: '', activeCategory: null };
+        updateManualModalResults();
         UI.toggleManualTargetModal(true);
     });
 
-    document.getElementById('hasDeadline')?.addEventListener('change', e => { document.getElementById('deadlineContainer').style.display = e.target.checked ? 'block' : 'none'; });
-    
-    ['searchMain', 'searchArchived', 'searchResolved'].forEach(id => { 
-        document.getElementById(id)?.addEventListener('input', e => { 
-            const panelId = id.replace('search', '').toLowerCase() + 'Panel'; 
-            state.filters[panelId].searchTerm = e.target.value; 
-            state.pagination[panelId].currentPage = 1; 
-            applyFiltersAndRender(panelId); 
-        }); 
-    });
-    
-    ['showDeadlineOnly', 'showExpiredOnlyMain'].forEach(id => { 
-        document.getElementById(id)?.addEventListener('change', e => { 
-            const filterName = id === 'showDeadlineOnly' ? 'showDeadlineOnly' : 'showExpiredOnly'; 
-            state.filters.mainPanel[filterName] = e.target.checked; 
-            state.pagination.mainPanel.currentPage = 1; 
-            applyFiltersAndRender('mainPanel'); 
-        }); 
-    });
-    
     document.getElementById('closeManualTargetModal')?.addEventListener('click', () => UI.toggleManualTargetModal(false));
-    
+
+    document.getElementById('manualTargetModal')?.addEventListener('click', (event) => {
+        if (event.target.id === 'manualTargetModal') {
+            UI.toggleManualTargetModal(false);
+        }
+    });
+
+    document.getElementById('completionPopup')?.addEventListener('click', (event) => {
+        if (event.target.id === 'completionPopup') {
+            document.getElementById('completionPopup')?.classList.add('is-hidden');
+        }
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        const manualModal = document.getElementById('manualTargetModal');
+        if (manualModal && !manualModal.classList.contains('is-hidden')) {
+            UI.toggleManualTargetModal(false);
+            return;
+        }
+        const popup = document.getElementById('completionPopup');
+        if (popup && !popup.classList.contains('is-hidden')) {
+            popup.classList.add('is-hidden');
+            return;
+        }
+        document.querySelectorAll('details[open]').forEach(d => d.removeAttribute('open'));
+    });
+
     let manualSearchDebounceTimer;
     document.getElementById('manualTargetSearchInput')?.addEventListener('input', e => {
         clearTimeout(manualSearchDebounceTimer);
         manualSearchDebounceTimer = setTimeout(() => {
-            const searchTerm = e.target.value.toLowerCase();
-            const dailyTargetIds = new Set(state.dailyTargets.targetIds || []);
-            const availableTargets = state.prayerTargets.filter(target => !dailyTargetIds.has(target.id));
-            const categories = [...new Set(availableTargets.map(t => t.category).filter(Boolean))];
-            
-            if (searchTerm.trim() === '') {
-                const suggestedTargets = availableTargets
-                    .sort((a, b) => b.date.getTime() - a.date.getTime())
-                    .slice(0, 3);
-                UI.renderManualSearchResults([], searchTerm, suggestedTargets, categories);
-            } else {
-                const filtered = availableTargets.filter(t => 
-                    t.title.toLowerCase().includes(searchTerm) || 
-                    (t.details && t.details.toLowerCase().includes(searchTerm)) ||
-                    (t.category && t.category.toLowerCase().includes(searchTerm))
-                );
-                UI.renderManualSearchResults(filtered, searchTerm, [], categories);
-            }
-        }, 300); 
+            state.filters.manualModal.searchTerm = e.target.value;
+            updateManualModalResults();
+        }, 250);
+    });
+
+    // Buscas e checkboxes dos painéis
+    ['searchMain', 'searchArchived', 'searchResolved'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', e => {
+            const panelId = id.replace('search', '').toLowerCase() + 'Panel';
+            state.filters[panelId].searchTerm = e.target.value;
+            state.pagination[panelId].currentPage = 1;
+            applyFiltersAndRender(panelId);
+        });
+    });
+
+    ['showDeadlineOnly', 'showExpiredOnlyMain'].forEach(id => {
+        document.getElementById(id)?.addEventListener('change', e => {
+            const filterName = id === 'showDeadlineOnly' ? 'showDeadlineOnly' : 'showExpiredOnly';
+            state.filters.mainPanel[filterName] = e.target.checked;
+            state.pagination.mainPanel.currentPage = 1;
+            applyFiltersAndRender('mainPanel');
+        });
     });
 
     setupAutoGrowTextarea('textarea');
 
-    // --- DELEGAÇÃO DE EVENTOS CENTRALIZADA E RESILIENTE ---
+    // Delegação centralizada de cliques
     document.body.addEventListener('click', async e => {
         const actionElement = e.target.closest('[data-action], [data-page]');
-        if (!actionElement) return;
+        if (!actionElement) {
+            if (!e.target.closest('details.header-more-menu') && !e.target.closest('details.card-more-actions')) {
+                document.querySelectorAll('details[open]').forEach(d => d.removeAttribute('open'));
+            }
+            return;
+        }
 
         const { action, id, page, panel, obsIndex, subObsIndex } = actionElement.dataset;
-        if (!state.user && action && action !== 'logout') return;
 
-        // --- AÇÕES DE NAVEGAÇÃO E SISTEMA ---
+        // Fecha <details> pai ao acionar opção interna
+        const parentDetails = actionElement.closest('details');
+        if (parentDetails && actionElement.tagName !== 'SUMMARY') {
+            parentDetails.removeAttribute('open');
+        }
+
+        if (!state.user && action && action !== 'logout' && action !== 'toggle-theme') return;
+
         if (action === 'logout') {
             Auth.handleSignOut();
             return;
@@ -908,7 +962,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (action === 'show-panel') {
             e.preventDefault();
-            UI.showPanel(actionElement.dataset.panel);
+            if (ALLOWED_PANELS.includes(panel)) {
+                UI.showPanel(panel);
+                if (panel === 'appContent') setDefaultNewTargetDate();
+                updateFloatingNavVisibility(state);
+            }
             return;
         }
 
@@ -920,15 +978,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (action === 'view-perseverance-report') {
             e.preventDefault();
-            const reportData = { 
-                ...state.perseveranceData, 
-                lastInteractionDate: state.perseveranceData.lastInteractionDate ? formatDateForDisplay(state.perseveranceData.lastInteractionDate) : "Nenhuma",
-                interactionDates: Object.keys(state.weeklyPrayerData.interactions || {}) 
-            }; 
-            const html = UI.generatePerseveranceReportHTML(reportData); 
-            const newWindow = window.open(); 
-            newWindow.document.write(html); 
-            newWindow.document.close(); 
+            const reportData = {
+                ...state.perseveranceData,
+                lastInteractionDate: state.perseveranceData.lastInteractionDate
+                    ? formatDateForDisplay(state.perseveranceData.lastInteractionDate)
+                    : 'Nenhuma',
+                interactionDates: Object.keys(state.weeklyPrayerData.interactions || {})
+            };
+            const html = UI.generatePerseveranceReportHTML(reportData);
+            const newWindow = window.open();
+            if (!newWindow) {
+                UI.showToast('Pop-up bloqueado pelo navegador. Permita pop-ups para abrir o relatório.', 'error');
+                return;
+            }
+            newWindow.document.write(html);
+            newWindow.document.close();
             return;
         }
 
@@ -941,14 +1005,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (page && panel) {
             e.preventDefault();
             if (actionElement.classList.contains('disabled')) return;
-            state.pagination[panel].currentPage = parseInt(page);
+            state.pagination[panel].currentPage = parseInt(page, 10);
             applyFiltersAndRender(panel);
             return;
         }
-        
+
         if (action === 'cancel-edit') {
-            const form = actionElement.closest('.inline-edit-form');
-            if (form) form.remove();
+            actionElement.closest('.inline-edit-form')?.remove();
             return;
         }
 
@@ -963,25 +1026,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (action === 'filter-manual-by-category') {
             const category = actionElement.dataset.category;
-            const searchInput = document.getElementById('manualTargetSearchInput');
-            searchInput.value = category;
-            searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+            state.filters.manualModal.activeCategory =
+                state.filters.manualModal.activeCategory === category ? null : category;
+            updateManualModalResults();
             return;
         }
 
         if (action === 'filter-main-by-category') {
             const category = actionElement.dataset.category;
             const currentFilter = state.filters.mainPanel.activeCategory;
-
-            if (category === currentFilter) {
-                state.filters.mainPanel.activeCategory = null;
-                actionElement.classList.remove('active');
-            } else {
-                state.filters.mainPanel.activeCategory = category;
-                document.querySelectorAll('#mainCategoryFilters .category-filter-pill').forEach(pill => pill.classList.remove('active'));
-                actionElement.classList.add('active');
-            }
-            
+            state.filters.mainPanel.activeCategory = category === currentFilter ? null : category;
+            document.querySelectorAll('#mainCategoryFilters .category-filter-pill').forEach(pill => {
+                const isActive = pill.dataset.category === state.filters.mainPanel.activeCategory;
+                pill.classList.toggle('active', isActive);
+                pill.setAttribute('aria-pressed', String(isActive));
+            });
             state.pagination.mainPanel.currentPage = 1;
             applyFiltersAndRender('mainPanel');
             return;
@@ -990,32 +1049,27 @@ document.addEventListener('DOMContentLoaded', () => {
         if (action === 'filter-daily-by-category') {
             const category = actionElement.dataset.category;
             const currentFilter = state.filters.dailyPanel.activeCategory;
-
-            if (category === currentFilter) {
-                state.filters.dailyPanel.activeCategory = null;
-                actionElement.classList.remove('active');
-            } else {
-                state.filters.dailyPanel.activeCategory = category;
-                document.querySelectorAll('#dailyCategoryFilters .category-filter-pill').forEach(pill => pill.classList.remove('active'));
-                actionElement.classList.add('active');
-            }
-            applyDailyFiltersAndRender();
+            state.filters.dailyPanel.activeCategory = category === currentFilter ? null : category;
+            document.querySelectorAll('#dailyCategoryFilters .category-filter-pill').forEach(pill => {
+                const isActive = pill.dataset.category === state.filters.dailyPanel.activeCategory;
+                pill.classList.toggle('active', isActive);
+                pill.setAttribute('aria-pressed', String(isActive));
+            });
+            applyDailyFiltersAndRender(false);
             return;
         }
-        
+
         if (!action || !id) return;
 
         const { target, isArchived, panelId } = findTargetInState(id);
         if (!target && !['select-manual-target', 'add-new-observation'].includes(action)) return;
 
-        // Isola a fronteira do componente (cartão onde o clique ocorreu)
         const targetCard = actionElement.closest('.target');
 
-        switch(action) {
+        switch (action) {
             case 'pray':
             case 'pray-priority':
                 await handlePray(id);
-                checkAndCollapsePriorityPanel();
                 break;
             case 'resolve':
                 await handleResolveTarget(target);
@@ -1030,15 +1084,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 UI.toggleAddObservationForm(id, targetCard);
                 break;
             case 'toggle-observations': {
-                const hiddenContainer = targetCard ? targetCard.querySelector('.hidden-observations') : null;
+                const hiddenContainer = targetCard?.querySelector('.hidden-observations');
                 if (hiddenContainer) {
                     const isVisible = hiddenContainer.classList.toggle('visible');
-                    if (isVisible) {
-                        actionElement.textContent = 'Ver menos';
-                    } else {
-                        const count = hiddenContainer.children.length;
-                        actionElement.textContent = `Ver mais ${count} antigas`;
-                    }
+                    actionElement.setAttribute('aria-expanded', String(isVisible));
+                    const count = parseInt(hiddenContainer.dataset.count, 10)
+                        || hiddenContainer.querySelectorAll('.observation-item').length;
+                    actionElement.textContent = isVisible ? 'Ver menos' : UI.formatOldObservationsLabel(count);
                 }
                 break;
             }
@@ -1052,16 +1104,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (target) UI.toggleEditForm('Details', id, { currentValue: target.details, saveAction: 'save-details', eventTarget: actionElement });
                 break;
             case 'edit-observation':
-                if (target && target.observations[obsIndex]) UI.toggleEditForm('Observation', id, { currentValue: target.observations[obsIndex].text, obsIndex, saveAction: 'save-observation', eventTarget: actionElement });
+                if (target?.observations?.[obsIndex]) UI.toggleEditForm('Observation', id, { currentValue: target.observations[obsIndex].text, obsIndex, saveAction: 'save-observation', eventTarget: actionElement });
                 break;
             case 'edit-sub-target-title':
-                if (target && target.observations[obsIndex]) UI.toggleEditForm('SubTargetTitle', id, { currentValue: target.observations[obsIndex].subTargetTitle, obsIndex, saveAction: 'save-sub-target-title', eventTarget: actionElement });
+                if (target?.observations?.[obsIndex]) UI.toggleEditForm('SubTargetTitle', id, { currentValue: target.observations[obsIndex].subTargetTitle, obsIndex, saveAction: 'save-sub-target-title', eventTarget: actionElement });
                 break;
             case 'edit-sub-target-details':
-                if (target && target.observations[obsIndex]) UI.toggleEditForm('SubTargetDetails', id, { currentValue: target.observations[obsIndex].text, obsIndex, saveAction: 'save-sub-target-details', eventTarget: actionElement });
+                if (target?.observations?.[obsIndex]) UI.toggleEditForm('SubTargetDetails', id, { currentValue: target.observations[obsIndex].text, obsIndex, saveAction: 'save-sub-target-details', eventTarget: actionElement });
                 break;
             case 'edit-sub-observation': {
-                const subObs = target?.observations[obsIndex]?.subObservations?.[subObsIndex];
+                const subObs = target?.observations?.[obsIndex]?.subObservations?.[subObsIndex];
                 if (subObs) UI.toggleEditForm('SubObservation', id, { currentValue: subObs.text, obsIndex, subObsIndex, saveAction: 'save-sub-observation', eventTarget: actionElement });
                 break;
             }
@@ -1069,20 +1121,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 const form = actionElement.closest('.inline-edit-form');
                 if (!form || !target) break;
                 const newTitle = form.querySelector('input').value.trim();
-                if (newTitle === '' || newTitle === target.title) { form.remove(); break; }
+                if (!newTitle || newTitle === target.title) { form.remove(); break; }
                 const oldTitle = target.title;
                 target.title = newTitle;
                 applyFiltersAndRender(panelId);
-                applyDailyFiltersAndRender();
+                applyDailyFiltersAndRender(false);
+                UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
                 try {
                     await Service.updateTargetField(state.user.uid, id, isArchived, { title: newTitle });
-                    showToast("Título atualizado!", "success");
+                    UI.showToast('Título atualizado!', 'success');
                     requestSync(id);
                 } catch (error) {
                     target.title = oldTitle;
                     applyFiltersAndRender(panelId);
-                    applyDailyFiltersAndRender();
-                    showToast("Falha ao atualizar o título.", "error");
+                    applyDailyFiltersAndRender(false);
+                    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+                    UI.showToast('Falha ao atualizar o título.', 'error');
                 }
                 break;
             }
@@ -1090,20 +1144,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 const form = actionElement.closest('.inline-edit-form');
                 if (!form || !target) break;
                 const newDetails = form.querySelector('textarea').value.trim();
-                if (newDetails === target.details) { form.remove(); break; }
+                if (newDetails === (target.details || '')) { form.remove(); break; }
                 const oldDetails = target.details;
                 target.details = newDetails;
                 applyFiltersAndRender(panelId);
-                applyDailyFiltersAndRender();
+                applyDailyFiltersAndRender(false);
+                UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
                 try {
                     await Service.updateTargetField(state.user.uid, id, isArchived, { details: newDetails });
-                    showToast("Detalhes atualizados!", "success");
+                    UI.showToast('Detalhes atualizados!', 'success');
                     requestSync(id);
                 } catch (error) {
                     target.details = oldDetails;
                     applyFiltersAndRender(panelId);
-                    applyDailyFiltersAndRender();
-                    showToast("Falha ao atualizar os detalhes.", "error");
+                    applyDailyFiltersAndRender(false);
+                    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+                    UI.showToast('Falha ao atualizar os detalhes.', 'error');
                 }
                 break;
             }
@@ -1111,20 +1167,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 const form = actionElement.closest('.inline-edit-form');
                 if (!form || !target) break;
                 const newText = form.querySelector('textarea').value.trim();
-                if (newText === '' || newText === target.observations[obsIndex].text) { form.remove(); break; }
+                if (!newText || newText === target.observations[obsIndex].text) { form.remove(); break; }
                 const oldText = target.observations[obsIndex].text;
                 target.observations[obsIndex].text = newText;
                 applyFiltersAndRender(panelId);
-                applyDailyFiltersAndRender();
+                applyDailyFiltersAndRender(false);
+                UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
                 try {
                     await Service.updateObservationInTarget(state.user.uid, id, isArchived, obsIndex, { text: newText });
-                    showToast("Observação atualizada!", "success");
+                    UI.showToast('Observação atualizada!', 'success');
                     requestSync(id);
                 } catch (error) {
                     target.observations[obsIndex].text = oldText;
                     applyFiltersAndRender(panelId);
-                    applyDailyFiltersAndRender();
-                    showToast("Falha ao atualizar a observação.", "error");
+                    applyDailyFiltersAndRender(false);
+                    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+                    UI.showToast('Falha ao atualizar a observação.', 'error');
                 }
                 break;
             }
@@ -1134,22 +1192,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!form || !target) break;
                 const newText = form.querySelector('input, textarea').value.trim();
                 const obsToUpdate = target.observations[obsIndex];
-                const isTitle = action === 'save-sub-target-title';
-                const fieldToUpdate = isTitle ? 'subTargetTitle' : 'text';
-                if (newText === '' || newText === obsToUpdate[fieldToUpdate]) { form.remove(); break; }
+                const fieldToUpdate = action === 'save-sub-target-title' ? 'subTargetTitle' : 'text';
+                if (!newText || newText === obsToUpdate[fieldToUpdate]) { form.remove(); break; }
                 const oldText = obsToUpdate[fieldToUpdate];
                 obsToUpdate[fieldToUpdate] = newText;
                 applyFiltersAndRender(panelId);
-                applyDailyFiltersAndRender();
+                applyDailyFiltersAndRender(false);
+                UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
                 try {
                     await Service.updateObservationInTarget(state.user.uid, id, isArchived, obsIndex, { [fieldToUpdate]: newText });
-                    showToast("Sub-alvo atualizado!", "success");
+                    UI.showToast('Sub-alvo atualizado!', 'success');
                     requestSync(id);
                 } catch (error) {
                     obsToUpdate[fieldToUpdate] = oldText;
                     applyFiltersAndRender(panelId);
-                    applyDailyFiltersAndRender();
-                    showToast("Falha ao atualizar sub-alvo.", "error");
+                    applyDailyFiltersAndRender(false);
+                    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+                    UI.showToast('Falha ao atualizar sub-alvo.', 'error');
                 }
                 break;
             }
@@ -1158,20 +1217,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!form || !target) break;
                 const newText = form.querySelector('textarea').value.trim();
                 const subObsToUpdate = target.observations[obsIndex].subObservations[subObsIndex];
-                if (newText === '' || newText === subObsToUpdate.text) { form.remove(); break; }
+                if (!newText || newText === subObsToUpdate.text) { form.remove(); break; }
                 const oldText = subObsToUpdate.text;
                 subObsToUpdate.text = newText;
                 applyFiltersAndRender(panelId);
-                applyDailyFiltersAndRender();
+                applyDailyFiltersAndRender(false);
+                UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
                 try {
                     await Service.updateSubObservationInTarget(state.user.uid, id, isArchived, obsIndex, subObsIndex, { text: newText });
-                    showToast("Observação do sub-alvo atualizada!", "success");
+                    UI.showToast('Observação do sub-alvo atualizada!', 'success');
                     requestSync(id);
                 } catch (error) {
                     subObsToUpdate.text = oldText;
                     applyFiltersAndRender(panelId);
-                    applyDailyFiltersAndRender();
-                    showToast("Falha ao atualizar observação.", "error");
+                    applyDailyFiltersAndRender(false);
+                    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+                    UI.showToast('Falha ao atualizar observação.', 'error');
                 }
                 break;
             }
@@ -1189,38 +1250,42 @@ document.addEventListener('DOMContentLoaded', () => {
                 target.deadlineDate = newDeadlineDate;
                 target.hasDeadline = true;
                 applyFiltersAndRender(panelId);
-                applyDailyFiltersAndRender();
+                applyDailyFiltersAndRender(false);
+                UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
                 try {
                     await Service.updateTargetField(state.user.uid, target.id, isArchived, { hasDeadline: true, deadlineDate: newDeadlineDate });
-                    showToast("Prazo atualizado!", "success");
+                    UI.showToast('Prazo atualizado!', 'success');
                     requestSync(id);
-                } catch(error) {
+                } catch (error) {
                     target.deadlineDate = oldDeadlineDate;
                     target.hasDeadline = oldHasDeadline;
                     applyFiltersAndRender(panelId);
-                    applyDailyFiltersAndRender();
-                    showToast("Falha ao salvar prazo.", "error");
+                    applyDailyFiltersAndRender(false);
+                    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+                    UI.showToast('Falha ao salvar prazo.', 'error');
                 }
                 break;
             }
             case 'remove-deadline': {
-                if (!target || !confirm("Tem certeza que deseja remover o prazo deste alvo?")) break;
+                if (!target || !confirm('Tem certeza que deseja remover o prazo deste alvo?')) break;
                 const oldDeadlineDate = target.deadlineDate;
                 const oldHasDeadline = target.hasDeadline;
                 target.deadlineDate = null;
                 target.hasDeadline = false;
                 applyFiltersAndRender(panelId);
-                applyDailyFiltersAndRender();
+                applyDailyFiltersAndRender(false);
+                UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
                 try {
                     await Service.updateTargetField(state.user.uid, target.id, isArchived, { hasDeadline: false, deadlineDate: null });
-                    showToast("Prazo removido.", "info");
+                    UI.showToast('Prazo removido.', 'info');
                     requestSync(id);
-                } catch(error) {
+                } catch (error) {
                     target.deadlineDate = oldDeadlineDate;
                     target.hasDeadline = oldHasDeadline;
                     applyFiltersAndRender(panelId);
-                    applyDailyFiltersAndRender();
-                    showToast("Falha ao remover prazo.", "error");
+                    applyDailyFiltersAndRender(false);
+                    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+                    UI.showToast('Falha ao remover prazo.', 'error');
                 }
                 break;
             }
@@ -1234,151 +1299,190 @@ document.addEventListener('DOMContentLoaded', () => {
                 await handleTogglePriority(target);
                 break;
             case 'download-target-pdf':
-                if (target) { generateAndDownloadPdf(target); showToast(`Gerando PDF para "${target.title}"...`, 'success'); }
+                if (target) {
+                    generateAndDownloadPdf(target);
+                    UI.showToast(`Gerando PDF para "${target.title}"...`, 'info');
+                }
                 break;
-            
             case 'select-manual-target':
                 try {
                     const targetToAdd = state.prayerTargets.find(t => t.id === id);
-                    if (!targetToAdd) {
-                        throw new Error("Alvo selecionado não foi encontrado nos dados locais.");
-                    }
-
+                    if (!targetToAdd) throw new Error('Alvo selecionado não foi encontrado nos dados locais.');
                     UI.toggleManualTargetModal(false);
-                    showToast("Adicionando alvo à lista do dia...", "info");
-
+                    UI.showToast('Adicionando alvo à lista do dia...', 'info');
                     await Service.addManualTargetToDailyList(state.user.uid, id);
-                    
-                    state.dailyTargets.targetIds.push(id); 
+                    state.dailyTargets.targetIds.push(id);
                     state.dailyTargets.pending.unshift(targetToAdd);
-                    
-                    // Atualiza filtros para incluir nova categoria se necessário e renderiza
-                    const allDailyTargets = [...state.dailyTargets.pending, ...state.dailyTargets.completed];
-                    const dailyCategories = [...new Set(allDailyTargets.map(t => t.category).filter(Boolean))];
-                    UI.renderCategoryFilters('dailyCategoryFilters', dailyCategories);
-                    applyDailyFiltersAndRender();
-                    
-                    showToast(`"${targetToAdd.title}" foi adicionado ao topo da lista!`, "success");
-
+                    state.completionPopupShownToday = false;
+                    refreshCategoryFilterPills();
+                    applyDailyFiltersAndRender(false);
+                    UI.showToast(`"${targetToAdd.title}" foi incluído no topo da lista!`, 'success');
                 } catch (error) {
-                    console.error("Erro ao adicionar alvo manualmente:", error);
-                    showToast(error.message, "error");
+                    console.error('Erro ao adicionar alvo manualmente:', error);
+                    UI.showToast(error.message, 'error');
                 }
                 break;
 
+            // Formulário inline substituindo window.prompt()
             case 'promote-observation': {
-                if (!confirm("Deseja promover esta observação a um sub-alvo?")) break;
-                const newTitle = prompt("Qual será o título deste novo sub-alvo?", target.observations[parseInt(obsIndex)].text.substring(0, 50));
-                if (!newTitle || newTitle.trim() === '') break;
+                const idx = parseInt(obsIndex, 10);
+                const obs = target?.observations?.[idx];
+                if (!obs) break;
+                UI.toggleEditForm('PromoteObservation', id, {
+                    currentValue: (obs.text || '').substring(0, 60),
+                    obsIndex: idx,
+                    saveAction: 'confirm-promote-observation',
+                    eventTarget: actionElement
+                });
+                break;
+            }
+            case 'confirm-promote-observation': {
+                const form = actionElement.closest('.inline-edit-form');
+                const idx = parseInt(obsIndex, 10);
+                const newTitle = form?.querySelector('input')?.value.trim();
+                if (!newTitle) return UI.showToast('Informe um título para o sub-alvo.', 'error');
 
-                const updatedObservationData = { isSubTarget: true, subTargetTitle: newTitle.trim(), subTargetStatus: 'active', interactionCount: 0, subObservations: [] };
-                const originalObservation = { ...target.observations[parseInt(obsIndex)] };
-                Object.assign(target.observations[parseInt(obsIndex)], updatedObservationData);
+                const updatedObservationData = {
+                    isSubTarget: true,
+                    subTargetTitle: newTitle,
+                    subTargetStatus: 'active',
+                    interactionCount: 0,
+                    subObservations: []
+                };
+                const originalObservation = { ...target.observations[idx] };
+                Object.assign(target.observations[idx], updatedObservationData);
                 applyFiltersAndRender(panelId);
-                applyDailyFiltersAndRender();
+                applyDailyFiltersAndRender(false);
+                UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
                 try {
-                    await Service.updateObservationInTarget(state.user.uid, id, isArchived, parseInt(obsIndex), updatedObservationData);
-                    showToast("Observação promovida a sub-alvo!", "success");
+                    await Service.updateObservationInTarget(state.user.uid, id, isArchived, idx, updatedObservationData);
+                    UI.showToast('Observação promovida a sub-alvo!', 'success');
                     requestSync(id);
                 } catch (error) {
-                    target.observations[parseInt(obsIndex)] = originalObservation;
+                    target.observations[idx] = originalObservation;
                     applyFiltersAndRender(panelId);
-                    applyDailyFiltersAndRender();
-                    showToast("Falha ao salvar. A alteração foi desfeita.", "error");
+                    applyDailyFiltersAndRender(false);
+                    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+                    UI.showToast('Falha ao salvar. A alteração foi desfeita.', 'error');
                 }
                 break;
             }
-            
             case 'pray-sub-target': {
                 try {
                     actionElement.disabled = true;
                     actionElement.textContent = '✓ Orado!';
                     actionElement.classList.add('prayed');
-                    
-                    const subTargetId = `${id}_${obsIndex}`;
-                    
+                    const idx = parseInt(obsIndex, 10);
+                    const subTargetId = `${id}_${idx}`;
                     const { target: parentTarget } = findTargetInState(id);
-                    if (parentTarget) {
-                        state.dailyTargets.completed.push({ targetId: subTargetId, isSubTarget: true, title: parentTarget.observations[obsIndex].subTargetTitle });
+                    if (parentTarget && !state.dailyTargets.completed.some(c => c.targetId === subTargetId)) {
+                        state.dailyTargets.completed.push({
+                            targetId: subTargetId,
+                            isSubTarget: true,
+                            title: parentTarget.observations[idx]?.subTargetTitle
+                        });
                     }
-                    
+                    applyDailyFiltersAndRender(false);
                     await Service.recordInteractionForSubTarget(state.user.uid, subTargetId);
                     const { isNewRecord } = await Service.recordUserInteraction(state.user.uid, state.perseveranceData, state.weeklyPrayerData);
-                    
-                    const [perseveranceData, weeklyData] = await Promise.all([ Service.loadPerseveranceData(state.user.uid), Service.loadWeeklyPrayerData(state.user.uid) ]);
+                    const [perseveranceData, weeklyData] = await Promise.all([
+                        Service.loadPerseveranceData(state.user.uid),
+                        Service.loadWeeklyPrayerData(state.user.uid)
+                    ]);
                     state.perseveranceData = perseveranceData;
                     state.weeklyPrayerData = weeklyData;
                     UI.updatePerseveranceUI(state.perseveranceData, isNewRecord);
                     UI.updateWeeklyChart(state.weeklyPrayerData);
-                    showToast("Interação com sub-alvo registrada!", "success");
+                    UI.showToast('Interação com sub-alvo registrada!', 'success');
                 } catch (error) {
-                    showToast("Falha ao registrar interação. Tente novamente.", "error");
+                    UI.showToast('Falha ao registrar interação. Tente novamente.', 'error');
                     actionElement.disabled = false;
                     actionElement.textContent = 'Orei!';
                     actionElement.classList.remove('prayed');
                 }
                 break;
             }
-
             case 'demote-sub-target': {
-                if (!confirm("Tem certeza que deseja reverter este sub-alvo para uma observação comum?")) break;
-                const originalSubTarget = { ...target.observations[parseInt(obsIndex)] };
+                if (!confirm('Reverter este sub-alvo para uma observação comum?')) break;
+                const idx = parseInt(obsIndex, 10);
+                const originalSubTarget = { ...target.observations[idx] };
                 const updatedObservation = { ...originalSubTarget, isSubTarget: false };
-                delete updatedObservation.subTargetTitle; delete updatedObservation.subTargetStatus; delete updatedObservation.interactionCount; delete updatedObservation.subObservations;
-                target.observations[parseInt(obsIndex)] = updatedObservation;
+                delete updatedObservation.subTargetTitle;
+                delete updatedObservation.subTargetStatus;
+                delete updatedObservation.interactionCount;
+                delete updatedObservation.subObservations;
+                target.observations[idx] = updatedObservation;
                 applyFiltersAndRender(panelId);
-                applyDailyFiltersAndRender();
+                applyDailyFiltersAndRender(false);
+                UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
                 try {
-                    await Service.updateObservationInTarget(state.user.uid, id, isArchived, parseInt(obsIndex), updatedObservation);
-                    showToast("Sub-alvo revertido para observação.", "info");
+                    await Service.updateObservationInTarget(state.user.uid, id, isArchived, idx, updatedObservation);
+                    UI.showToast('Sub-alvo revertido para observação.', 'info');
                     requestSync(id);
                 } catch (error) {
-                    target.observations[parseInt(obsIndex)] = originalSubTarget;
+                    target.observations[idx] = originalSubTarget;
                     applyFiltersAndRender(panelId);
-                    applyDailyFiltersAndRender();
-                    showToast("Erro ao reverter. A alteração foi desfeita.", "error");
+                    applyDailyFiltersAndRender(false);
+                    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+                    UI.showToast('Erro ao reverter. A alteração foi desfeita.', 'error');
                 }
                 break;
             }
-
             case 'resolve-sub-target': {
-                if (!confirm("Marcar este sub-alvo como respondido?")) break;
-                const originalSubTarget = { ...target.observations[parseInt(obsIndex)] };
-                const updatedObservation = { subTargetStatus: 'resolved' };
-                Object.assign(target.observations[parseInt(obsIndex)], updatedObservation);
+                if (!confirm('Marcar este sub-alvo como respondido?')) break;
+                const idx = parseInt(obsIndex, 10);
+                const originalSubTarget = { ...target.observations[idx] };
+                Object.assign(target.observations[idx], { subTargetStatus: 'resolved' });
                 applyFiltersAndRender(panelId);
-                applyDailyFiltersAndRender();
+                applyDailyFiltersAndRender(false);
+                UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
                 try {
-                    await Service.updateObservationInTarget(state.user.uid, id, isArchived, parseInt(obsIndex), updatedObservation);
-                    showToast("Sub-alvo marcado como respondido!", "success");
+                    await Service.updateObservationInTarget(state.user.uid, id, isArchived, idx, { subTargetStatus: 'resolved' });
+                    UI.showToast('Sub-alvo marcado como respondido!', 'success');
                     requestSync(id);
                 } catch (error) {
-                    target.observations[parseInt(obsIndex)] = originalSubTarget;
+                    target.observations[idx] = originalSubTarget;
                     applyFiltersAndRender(panelId);
-                    applyDailyFiltersAndRender();
-                    showToast("Erro ao salvar. A alteração foi desfeita.", "error");
+                    applyDailyFiltersAndRender(false);
+                    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+                    UI.showToast('Erro ao salvar. A alteração foi desfeita.', 'error');
                 }
                 break;
             }
-
             case 'add-sub-observation': {
-                const text = prompt("Digite a nova observação para este sub-alvo:");
-                if (!text || text.trim() === '') break;
-                const newSubObservation = { text: text.trim(), date: new Date() };
-                const subTarget = target.observations[parseInt(obsIndex)];
+                const idx = parseInt(obsIndex, 10);
+                if (!target?.observations?.[idx]) break;
+                UI.toggleEditForm('AddSubObservation', id, {
+                    currentValue: '',
+                    obsIndex: idx,
+                    saveAction: 'confirm-add-sub-observation',
+                    eventTarget: actionElement
+                });
+                break;
+            }
+            case 'confirm-add-sub-observation': {
+                const form = actionElement.closest('.inline-edit-form');
+                const idx = parseInt(obsIndex, 10);
+                const text = form?.querySelector('textarea')?.value.trim();
+                if (!text) return UI.showToast('Escreva a observação antes de salvar.', 'error');
+
+                const newSubObservation = { text, date: new Date() };
+                const subTarget = target.observations[idx];
                 if (!Array.isArray(subTarget.subObservations)) subTarget.subObservations = [];
                 subTarget.subObservations.push(newSubObservation);
                 applyFiltersAndRender(panelId);
-                applyDailyFiltersAndRender();
+                applyDailyFiltersAndRender(false);
+                UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
                 try {
-                    await Service.addSubObservationToTarget(state.user.uid, id, isArchived, parseInt(obsIndex), newSubObservation);
-                    showToast("Observação adicionada ao sub-alvo.", "success");
+                    await Service.addSubObservationToTarget(state.user.uid, id, isArchived, idx, newSubObservation);
+                    UI.showToast('Observação adicionada ao sub-alvo.', 'success');
                     requestSync(id);
                 } catch (error) {
                     subTarget.subObservations.pop();
                     applyFiltersAndRender(panelId);
-                    applyDailyFiltersAndRender();
-                    showToast("Erro ao salvar. A alteração foi desfeita.", "error");
+                    applyDailyFiltersAndRender(false);
+                    UI.renderPriorityTargets(state.prayerTargets, state.dailyTargets);
+                    UI.showToast('Erro ao salvar. A alteração foi desfeita.', 'error');
                 }
                 break;
             }

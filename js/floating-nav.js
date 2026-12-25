@@ -1,164 +1,136 @@
 // floating-nav.js
-// Responsabilidade: Gerenciar toda a lógica do navegador flutuante,
-// incluindo sua visibilidade, eventos de clique e interação com a página.
+// Gerencia o navegador flutuante (mobile, apenas na visão diária com >= 2 alvos).
 
-// --- Elemento do DOM ---
-// Selecionamos o elemento uma vez para otimizar a performance.
 const floatingNav = document.getElementById('floatingNav');
+let scrollRafPending = false;
 
-// --- Funções Auxiliares Internas ---
-
-/**
- * Reúne todos os elementos que servem como âncoras para a rolagem das setas.
- * @returns {NodeListOf<Element>} - Uma lista de nós de elementos de âncora.
- */
 function getAnchors() {
     return document.querySelectorAll('#prioritySection .target, #dailySection .target');
 }
 
-/**
- * Atualiza o estado (ativado/desativado) dos botões de seta com base na posição de rolagem.
- * Esta função é chamada dentro de toggleVisibility para ser executada a cada evento de scroll.
- */
+function getElementDocumentTop(el) {
+    return el.getBoundingClientRect().top + window.scrollY;
+}
+
+function isDailyViewVisible() {
+    const dailyWorkspace = document.getElementById('dailyWorkspace');
+    const dailySection = document.getElementById('dailySection');
+    if (!dailyWorkspace || !dailySection) return false;
+    return !dailyWorkspace.classList.contains('is-hidden') && !dailySection.classList.contains('is-hidden');
+}
+
 function updateArrowButtonsState() {
     const anchors = getAnchors();
-    if (anchors.length < 2) { // Se não houver pelo menos 2 alvos, as setas não fazem sentido.
-        document.querySelector('.up-btn')?.classList.add('disabled');
-        document.querySelector('.down-btn')?.classList.add('disabled');
+    const upButton = floatingNav?.querySelector('.up-btn');
+    const downButton = floatingNav?.querySelector('.down-btn');
+
+    if (anchors.length < 2) {
+        upButton?.classList.add('disabled');
+        downButton?.classList.add('disabled');
+        upButton?.setAttribute('aria-disabled', 'true');
+        downButton?.setAttribute('aria-disabled', 'true');
         return;
     }
 
-    const anchorPositions = Array.from(anchors).map(el => el.offsetTop);
+    const anchorPositions = Array.from(anchors).map(getElementDocumentTop);
     const firstAnchorPosition = anchorPositions[0];
     const lastAnchorPosition = anchorPositions[anchorPositions.length - 1];
     const currentPosition = window.scrollY;
 
-    const upButton = document.querySelector('.up-btn');
-    const downButton = document.querySelector('.down-btn');
-
-    // Desativa o botão "para cima" se estivermos no topo ou acima do primeiro alvo.
-    // O buffer de -10px torna a experiência mais suave.
-    if (currentPosition <= firstAnchorPosition - 10) {
+    if (currentPosition <= firstAnchorPosition - 90) {
         upButton?.classList.add('disabled');
+        upButton?.setAttribute('aria-disabled', 'true');
     } else {
         upButton?.classList.remove('disabled');
+        upButton?.removeAttribute('aria-disabled');
     }
 
-    // Desativa o botão "para baixo" se estivermos no último alvo ou abaixo dele.
-    if (currentPosition >= lastAnchorPosition - 10) {
+    if (currentPosition >= lastAnchorPosition - 90) {
         downButton?.classList.add('disabled');
+        downButton?.setAttribute('aria-disabled', 'true');
     } else {
         downButton?.classList.remove('disabled');
+        downButton?.removeAttribute('aria-disabled');
     }
 }
 
-/**
- * Controla a visibilidade do navegador flutuante com base no estado da aplicação e na posição de rolagem.
- * Esta função agora também controla o estado dos botões de seta.
- * @param {object} state - O objeto de estado global da aplicação.
- */
 function toggleVisibility(state) {
-    if (!floatingNav) {
-        return;
-    }
+    if (!floatingNav) return;
 
-    // Condição 1: Visibilidade baseada no estado da aplicação.
-    const shouldBeVisibleBasedOnState = state.user && state.prayerTargets && state.prayerTargets.length > 0;
+    const isMobileViewport = window.innerWidth < 1024;
+    const anchors = getAnchors();
+    const hasEnoughAnchors = anchors.length >= 2;
+    const shouldBeVisibleBasedOnState = Boolean(
+        state?.user &&
+        state?.prayerTargets?.length > 0 &&
+        isMobileViewport &&
+        isDailyViewVisible() &&
+        hasEnoughAnchors
+    );
+
     if (!shouldBeVisibleBasedOnState) {
         floatingNav.classList.add('hidden');
         return;
     }
 
-    // Condição 2: Esconder perto do final da página.
-    const buffer = 50;
+    const buffer = 48;
     const isNearBottom = (window.innerHeight + window.scrollY) >= (document.documentElement.scrollHeight - buffer);
-
     if (isNearBottom) {
         floatingNav.classList.add('hidden');
     } else {
         floatingNav.classList.remove('hidden');
     }
-    
-    // MELHORIA APLICADA: Atualiza o estado dos botões de seta a cada verificação.
+
     updateArrowButtonsState();
 }
 
-/**
- * Rola a página para o próximo ou anterior alvo de oração visível.
- * @param {'up' | 'down'} direction - A direção da rolagem.
- */
 function scrollToNextTarget(direction) {
     const anchors = getAnchors();
     if (anchors.length === 0) return;
 
-    const anchorPositions = Array.from(anchors).map(el => el.offsetTop);
+    const headerOffset = 80;
+    const anchorPositions = Array.from(anchors).map(el => Math.max(0, getElementDocumentTop(el) - headerOffset));
     const currentPosition = window.scrollY;
-
     let targetPosition = null;
 
     if (direction === 'down') {
-        // Encontra o primeiro alvo cuja posição Y seja maior que a posição atual da tela.
-        // O buffer de 2 pixels ajuda a pular o alvo atual caso seu topo esteja visível.
-        targetPosition = anchorPositions.find(pos => pos > currentPosition + 2);
-    } else { // direction === 'up'
-        // Encontra o último alvo (iterando ao contrário) cuja posição Y seja menor que a posição atual.
-        // O buffer de 2 pixels ajuda a pular para o alvo anterior corretamente.
-        const previousAnchor = [...anchorPositions].reverse().find(pos => pos < currentPosition - 2);
+        targetPosition = anchorPositions.find(pos => pos > currentPosition + 8) ?? null;
+    } else {
+        const previousAnchor = [...anchorPositions].reverse().find(pos => pos < currentPosition - 8);
         if (previousAnchor !== undefined) {
             targetPosition = previousAnchor;
         }
     }
 
     if (targetPosition !== null) {
-        window.scrollTo({
-            top: targetPosition,
-            behavior: 'smooth'
-        });
+        window.scrollTo({ top: targetPosition, behavior: 'smooth' });
     }
 }
 
-/**
- * Configura os listeners de clique para os botões do navegador flutuante,
- * implementando a rolagem suave para as seções e entre os alvos.
- */
 function setupClickListeners() {
-    if (!floatingNav) {
-        return;
-    }
+    if (!floatingNav) return;
 
     floatingNav.addEventListener('click', (event) => {
         const clickedElement = event.target.closest('.nav-btn');
-        if (!clickedElement) {
-            return;
-        }
-        
-        // MELHORIA APLICADA: Ignora cliques em botões desativados.
-        if (clickedElement.classList.contains('disabled')) {
-            event.preventDefault();
-            return;
-        }
+        if (!clickedElement) return;
 
         event.preventDefault();
+        if (clickedElement.classList.contains('disabled')) return;
 
         const action = clickedElement.dataset.action;
         const href = clickedElement.getAttribute('href');
 
-        // Lógica para os botões de seta
         if (action === 'scroll-up' || action === 'scroll-down') {
-            const direction = action === 'scroll-up' ? 'up' : 'down';
-            scrollToNextTarget(direction);
+            scrollToNextTarget(action === 'scroll-up' ? 'up' : 'down');
             return;
         }
-        
-        // Lógica existente para os botões de âncora de seção
+
         if (href) {
             const targetId = href.substring(1);
-            
             if (targetId === 'top') {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
                 return;
             }
-
             const targetElement = document.getElementById(targetId);
             if (targetElement) {
                 targetElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -167,27 +139,23 @@ function setupClickListeners() {
     });
 }
 
-
-// --- Funções Exportadas ---
-
-/**
- * (Exportado) Inicializa o navegador flutuante. Configura todos os seus eventos.
- * @param {object} state - O objeto de estado da aplicação.
- */
-export function initializeFloatingNav(state) {
-    if (!floatingNav) {
-        return;
-    }
-    setupClickListeners();
-    window.addEventListener('scroll', () => toggleVisibility(state));
-    window.addEventListener('resize', () => toggleVisibility(state));
-    toggleVisibility(state); // Verificação inicial
+function scheduleToggle(state) {
+    if (scrollRafPending) return;
+    scrollRafPending = true;
+    window.requestAnimationFrame(() => {
+        scrollRafPending = false;
+        toggleVisibility(state);
+    });
 }
 
-/**
- * (Exportado) Força uma reavaliação da visibilidade do navegador flutuante.
- * @param {object} state - O objeto de estado atualizado da aplicação.
- */
+export function initializeFloatingNav(state) {
+    if (!floatingNav) return;
+    setupClickListeners();
+    window.addEventListener('scroll', () => scheduleToggle(state), { passive: true });
+    window.addEventListener('resize', () => scheduleToggle(state), { passive: true });
+    toggleVisibility(state);
+}
+
 export function updateFloatingNavVisibility(state) {
     toggleVisibility(state);
 }

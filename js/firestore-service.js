@@ -124,7 +124,8 @@ export async function addNewPrayerTarget(uid, targetData) {
         deadlineDate: targetData.hasDeadline && targetData.deadlineDate ? Timestamp.fromDate(targetData.deadlineDate) : null,
         createdAt: Timestamp.now()
     };
-    await addDoc(targetsRef, dataToSave);
+    const docRef = await addDoc(targetsRef, dataToSave);
+    return docRef.id;
 }
 
 export async function fetchPrayerTargets(uid) {
