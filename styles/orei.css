@@ -66,8 +66,9 @@
 .report-item {
     padding: 16px;
     border-radius: var(--radius-md);
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--border-card);
     background-color: var(--bg-surface);
+    box-shadow: var(--shadow-card);
     text-align: left;
 }
 
@@ -86,6 +87,11 @@
     align-items: center;
     gap: 6px;
     margin-bottom: 8px;
+}
+
+.report-item-date {
+    font-size: 0.8rem;
+    color: var(--text-muted);
 }
 
 .report-item p {

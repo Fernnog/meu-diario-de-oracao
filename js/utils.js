@@ -37,7 +37,7 @@ function applyThemeVisuals(theme, buttonEl) {
     document.documentElement.dataset.theme = theme;
     const meta = document.getElementById('themeColorMeta');
     if (meta) {
-        meta.setAttribute('content', theme === 'dark' ? '#141210' : '#F5F4F0');
+        meta.setAttribute('content', theme === 'dark' ? '#12100E' : '#EFECE5');
     }
     if (!buttonEl) return;
 

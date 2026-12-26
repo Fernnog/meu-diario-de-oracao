@@ -973,7 +973,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 const hiddenContainer = targetCard ? targetCard.querySelector('.hidden-observations') : null;
                 if (hiddenContainer) {
                     const isVisible = hiddenContainer.classList.toggle('visible');
-                    actionElement.textContent = isVisible ? 'Ver menos' : `Ver mais ${hiddenContainer.children.length} antigas`;
+                    actionElement.setAttribute('aria-expanded', String(isVisible));
+                    const count = hiddenContainer.children.length;
+                    actionElement.textContent = isVisible
+                        ? 'Ver menos'
+                        : `Ver mais ${count} ${count === 1 ? 'antiga' : 'antigas'}`;
                 }
                 break;
             }

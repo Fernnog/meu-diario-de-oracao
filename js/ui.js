@@ -180,15 +180,13 @@ function createObservationsHTML(observations, parentTargetId, dailyTargetsData =
     if (!Array.isArray(observations) || observations.length === 0) return '';
 
     const safeParentId = escapeHTML(parentTargetId);
-    const alwaysVisibleItems = observations.filter(obs => obs.isSubTarget);
+    const subTargetItems = observations.filter(obs => obs.isSubTarget);
     const collapsibleItems = observations
         .filter(obs => !obs.isSubTarget)
         .sort((a, b) => (b.date?.getTime() || 0) - (a.date?.getTime() || 0));
 
     const recentVisibleItems = collapsibleItems.slice(0, 3);
     const olderHiddenItems = collapsibleItems.slice(3);
-
-    let html = '<div class="observations">';
 
     const renderObservation = (obs) => {
         const originalIndex = observations.indexOf(obs);
@@ -207,11 +205,6 @@ function createObservationsHTML(observations, parentTargetId, dailyTargetsData =
             const demoteButtonTitle = hasSubObservations
                 ? 'Não é possível reverter um sub-alvo que já possui observações.'
                 : 'Reverter para observação comum';
-
-            const subTargetActions = !isResolved
-                ? `<button type="button" class="btn-small" data-action="add-sub-observation" data-id="${safeParentId}" data-obs-index="${originalIndex}">+ Observação</button>
-                   <button type="button" class="btn-small resolve" data-action="resolve-sub-target" data-id="${safeParentId}" data-obs-index="${originalIndex}">Respondido</button>`
-                : '<span class="resolved-tag">Respondido</span>';
 
             const editTitleIcon = isEditingEnabled
                 ? `<button type="button" class="edit-icon" data-action="edit-sub-target-title" data-id="${safeParentId}" data-obs-index="${originalIndex}" aria-label="Editar título do sub-alvo" title="Editar título">${EDIT_SVG}</button>`
@@ -242,13 +235,20 @@ function createObservationsHTML(observations, parentTargetId, dailyTargetsData =
                 <div class="observation-item sub-target ${isResolved ? 'resolved' : ''}">
                     <div class="sub-target-header">
                         <span class="sub-target-title">${escapeHTML(obs.subTargetTitle || 'Sub-alvo')}${editTitleIcon}</span>
-                        <div class="observation-actions">
-                            ${subTargetActions}
+                        ${isResolved ? '<span class="resolved-tag">Respondido</span>' : ''}
+                    </div>
+                    <p class="sub-target-body"><em>${safeText}</em>${editDetailsIcon}</p>
+                    <div class="sub-target-origin">Origem: ${formatDateForDisplay(obs.date)}</div>
+                    <div class="sub-target-footer">
+                        ${!isResolved ? subTargetPrayButton : ''}
+                        <div class="sub-target-actions">
+                            ${!isResolved ? `
+                                <button type="button" class="btn-small" data-action="add-sub-observation" data-id="${safeParentId}" data-obs-index="${originalIndex}">+ Observação</button>
+                                <button type="button" class="btn-small resolve" data-action="resolve-sub-target" data-id="${safeParentId}" data-obs-index="${originalIndex}">Respondido</button>
+                            ` : ''}
                             <button type="button" class="btn-small demote" data-action="demote-sub-target" data-id="${safeParentId}" data-obs-index="${originalIndex}" ${demoteButtonDisabled} title="${demoteButtonTitle}">Reverter</button>
                         </div>
                     </div>
-                    <p><em>${safeText}</em>${editDetailsIcon} <span class="target-sub-meta">(Origem: ${formatDateForDisplay(obs.date)})</span></p>
-                    ${!isResolved ? `<div class="target-main-action">${subTargetPrayButton}</div>` : ''}
                     ${subObservationsHTML}
                 </div>`;
         }
@@ -258,7 +258,7 @@ function createObservationsHTML(observations, parentTargetId, dailyTargetsData =
             : '';
 
         return `
-            <div class="observation-item">
+            <div class="observation-item timeline-entry">
                 <p><strong>${formatDateForDisplay(obs.date)}:</strong> ${safeText}${editIcon}</p>
                 <div class="observation-actions">
                     <button type="button" class="btn-small promote" data-action="promote-observation" data-id="${safeParentId}" data-obs-index="${originalIndex}">Promover a sub-alvo</button>
@@ -266,13 +266,24 @@ function createObservationsHTML(observations, parentTargetId, dailyTargetsData =
             </div>`;
     };
 
-    [...alwaysVisibleItems, ...recentVisibleItems].forEach(obs => { html += renderObservation(obs); });
+    let html = `
+        <div class="observations-section">
+            <div class="observations-header">
+                <span class="observations-label">Histórico de registros</span>
+            </div>`;
 
-    if (olderHiddenItems.length > 0) {
-        html += '<div class="hidden-observations">';
-        olderHiddenItems.forEach(obs => { html += renderObservation(obs); });
+    if (subTargetItems.length > 0) {
+        html += `<div class="sub-targets-group">${subTargetItems.map(renderObservation).join('')}</div>`;
+    }
+
+    if (collapsibleItems.length > 0) {
+        html += '<div class="observations-timeline">';
+        html += recentVisibleItems.map(renderObservation).join('');
+        if (olderHiddenItems.length > 0) {
+            html += `<div class="hidden-observations">${olderHiddenItems.map(renderObservation).join('')}</div>`;
+            html += `<button type="button" class="toggle-observations-btn" data-action="toggle-observations" data-id="${safeParentId}" aria-expanded="false">Ver mais ${olderHiddenItems.length} ${olderHiddenItems.length === 1 ? 'antiga' : 'antigas'}</button>`;
+        }
         html += '</div>';
-        html += `<button type="button" class="toggle-observations-btn" data-action="toggle-observations" data-id="${safeParentId}">Ver mais ${olderHiddenItems.length} antigas</button>`;
     }
 
     return `${html}</div>`;
@@ -339,8 +350,15 @@ function createTargetHTML(target, config = {}, dailyTargetsData = {}) {
     if (config.showCategory && target.category) {
         metaParts.push(`<span class="category-tag">${escapeHTML(target.category)}</span>`);
     }
+    const metaTextParts = [];
     if (config.showCreationDate) {
-        metaParts.push(`<span class="creation-date-tag">Criado em ${formatDateForDisplay(target.date)}</span>`);
+        metaTextParts.push(`Criado em ${formatDateForDisplay(target.date)}`);
+    }
+    if (hasSubTargets) {
+        metaTextParts.push('<span title="Este alvo contém sub-alvos">Com sub-alvos</span>');
+    }
+    if (metaTextParts.length > 0) {
+        metaParts.push(`<span class="target-meta-text">${metaTextParts.join('<span class="meta-sep" aria-hidden="true">·</span>')}</span>`);
     }
     if (config.showDeadline && target.hasDeadline && target.deadlineDate) {
         const expiredClass = isDateExpired(target.deadlineDate) ? 'expired' : '';
@@ -348,9 +366,6 @@ function createTargetHTML(target, config = {}, dailyTargetsData = {}) {
     }
     if (config.showResolvedDate && target.resolved && target.resolutionDate) {
         metaParts.push(`<span class="resolved-tag">Respondido em ${formatDateForDisplay(target.resolutionDate)}</span>`);
-    }
-    if (hasSubTargets) {
-        metaParts.push('<span class="sub-target-indicator" title="Este alvo contém sub-alvos">Com sub-alvos</span>');
     }
 
     const metaHTML = metaParts.length > 0 ? `<div class="target-meta">${metaParts.join('')}</div>` : '';
@@ -727,7 +742,7 @@ export function resetWeeklyChart() {
 export function showPanel(panelId) {
     const allPanels = ['appContent', 'dailySection', 'mainPanel', 'archivedPanel', 'resolvedPanel', 'prioritySection'];
     const mainMenuElements = ['mainMenu', 'secondaryMenu'];
-    const dailyRelatedElements = ['weeklyPerseveranceChart', 'perseveranceSection', 'sectionSeparator'];
+    const dailyRelatedElements = ['perseveranceStrip', 'weeklyPerseveranceChart', 'perseveranceSection', 'sectionSeparator'];
 
     [...allPanels, ...mainMenuElements, ...dailyRelatedElements].forEach(id => {
         const el = document.getElementById(id);
@@ -757,8 +772,10 @@ export function showPanel(panelId) {
     });
 
     if (panelId === 'dailySection') {
+        const strip = document.getElementById('perseveranceStrip');
         const weekly = document.getElementById('weeklyPerseveranceChart');
         const perseverance = document.getElementById('perseveranceSection');
+        if (strip) strip.style.display = 'grid';
         if (weekly) weekly.style.display = 'block';
         if (perseverance) perseverance.style.display = 'block';
 
@@ -1126,7 +1143,7 @@ export function generateViewHTML(targets, pageTitle, selectedCategories = []) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>${safeTitle}</title>
     <style>
-        body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; margin: 24px; line-height: 1.55; color: #221F1A; background: #F5F4F0; }
+        body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; margin: 24px; line-height: 1.55; color: #221F1A; background: #EFECE5; }
         .sheet { max-width: 760px; margin: 0 auto; background: #FFFFFF; border: 1px solid #E6E2D8; border-radius: 12px; padding: 24px; }
         .header { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid #E6E2D8; padding-bottom: 12px; margin-bottom: 20px; }
         h1 { margin: 0; font-family: Georgia, serif; font-size: 1.4rem; }
@@ -1174,7 +1191,7 @@ export function generatePerseveranceReportHTML(data) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Relatório de Perseverança Pessoal</title>
     <style>
-        body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; margin: 24px; background: #F5F4F0; color: #221F1A; }
+        body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; margin: 24px; background: #EFECE5; color: #221F1A; }
         .container { max-width: 720px; margin: auto; padding: 28px; background: #FFFFFF; border: 1px solid #E6E2D8; border-radius: 12px; }
         h1 { margin: 0 0 18px; font-family: Georgia, serif; color: #221F1A; border-bottom: 1px solid #E6E2D8; padding-bottom: 12px; }
         h2 { margin: 22px 0 10px; font-family: Georgia, serif; font-size: 1.15rem; color: #7A4412; }

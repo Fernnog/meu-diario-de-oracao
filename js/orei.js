@@ -139,13 +139,16 @@ function renderMainReportList() {
             : '';
 
         const count = Number(target.interactionCount) || 0;
+        const metaTextHTML = target.isSubTargetReportItem
+            ? '<span class="target-meta-text"><span class="meta-sep" aria-hidden="true">·</span>Sub-alvo</span>'
+            : '';
 
         itemDiv.innerHTML = `
             <h3>${safeTitle}</h3>
             <div class="report-item-meta">
                 <span class="status-tag status-${safeStatusKey}">${safeStatusLabel}</span>
                 ${categoryTag}
-                ${target.isSubTargetReportItem ? '<span class="sub-target-indicator">Sub-alvo</span>' : ''}
+                ${metaTextHTML}
             </div>
             <p>${dateLabel}: ${formatDateForDisplay(dateToShow)} (${timeElapsed(target.date)} desde criação)</p>
             ${detailsHTML}
