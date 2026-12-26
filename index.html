@@ -3,451 +3,391 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#F5F4F0" id="themeColorMeta">
     <title>Meus Alvos de Oração</title>
-    <meta name="theme-color" content="#F7F3EC" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#181512" media="(prefers-color-scheme: dark)">
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cstyle%3E.h%7Bfill:%234A2E1A%7D.r%7Bstroke:%238C4E12%7D.f%7Bfill:%23D9771E%7D.s%7Bfill:%23A86E1D%7D@media(prefers-color-scheme:dark)%7B.h%7Bfill:%23C7A580%7D.r%7Bstroke:%23E5B85C%7D.f%7Bfill:%23F2A944%7D.s%7Bfill:%23F2C974%7D%7D%3C/style%3E%3Cpath class='r' d='M20 56A26 26 0 1 1 44 56' fill='none' stroke-width='4' stroke-linecap='round'/%3E%3Cpolygon class='s' points='32,10 33.8,14.5 38.6,14.8 34.9,17.9 36.1,22.6 32,20 27.9,22.6 29.1,17.9 25.4,14.8 30.2,14.5'/%3E%3Cpath class='f' d='M32 23c4 6 7 11 7 16a7 7 0 0 1-14 0c0-5 3-10 7-16z'/%3E%3Cpath class='h' d='M16 34c3 0 5 6 7 11 2 3 5 5 7 7l-2 5c-5-2-10-6-12-13-1-4-1-8-2-10zM48 34c-3 0-5 6-7 11-2 3-5 5-7 7l2 5c5-2 10-6 12-13 1-4 1-8 2-10z'/%3E%3C/svg%3E">
-    <link rel="icon" href="images/favicon.ico" sizes="any">
-    <link rel="apple-touch-icon" href="images/android-chrome-192x192.png">
-    <link rel="manifest" href="manifest.json">
     <script>
         (function () {
             try {
-                var saved = localStorage.getItem('prayerDiaryTheme');
-                if (saved === 'light' || saved === 'dark') {
-                    document.documentElement.setAttribute('data-theme', saved);
-                }
-            } catch (e) {}
+                var saved = localStorage.getItem('prayer_journal_theme');
+                var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var theme = (saved === 'dark' || saved === 'light') ? saved : (prefersDark ? 'dark' : 'light');
+                document.documentElement.dataset.theme = theme;
+                var meta = document.getElementById('themeColorMeta');
+                if (meta) meta.setAttribute('content', theme === 'dark' ? '#141210' : '#F5F4F0');
+            } catch (e) {
+                document.documentElement.dataset.theme = 'light';
+            }
         })();
     </script>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&display=swap">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap">
     <link rel="stylesheet" href="styles/base.css">
     <link rel="stylesheet" href="styles/components.css">
+    <link rel="icon" href="images/favicon.ico" type="image/x-icon">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <link rel="manifest" href="manifest.json">
 </head>
 <body>
 
-<!-- Sprite SVG vetorial adaptativo (emblema fiel ao logo original) -->
-<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
-    <defs>
-        <linearGradient id="emblemRingGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" style="stop-color:var(--logo-ring-top)"/>
-            <stop offset="100%" style="stop-color:var(--logo-ring-bottom)"/>
-        </linearGradient>
-        <linearGradient id="emblemFlameGrad" x1="0%" y1="100%" x2="0%" y2="0%">
-            <stop offset="0%" style="stop-color:var(--logo-flame-start)"/>
-            <stop offset="100%" style="stop-color:var(--logo-flame-end)"/>
-        </linearGradient>
-    </defs>
-    <symbol id="brand-emblem" viewBox="0 0 120 120">
-        <!-- Arco circular aberto na base -->
-        <path d="M44 106A49 49 0 1 1 76 106" fill="none" stroke="url(#emblemRingGrad)" stroke-width="5" stroke-linecap="round"/>
-        <!-- 5 estrelas em arco superior -->
-        <polygon fill="var(--logo-stars)" points="60,18 62.1,23.2 67.7,23.6 63.4,27.2 64.8,32.7 60,29.7 55.2,32.7 56.6,27.2 52.3,23.6 57.9,23.2"/>
-        <polygon fill="var(--logo-stars)" points="45,25 46.5,28.7 50.5,29 47.4,31.6 48.4,35.5 45,33.4 41.6,35.5 42.6,31.6 39.5,29 43.5,28.7"/>
-        <polygon fill="var(--logo-stars)" points="75,25 76.5,28.7 80.5,29 77.4,31.6 78.4,35.5 75,33.4 71.6,35.5 72.6,31.6 69.5,29 73.5,28.7"/>
-        <polygon fill="var(--logo-stars)" points="35,36 36.2,38.9 39.3,39.1 36.9,41.1 37.7,44.2 35,42.5 32.3,44.2 33.1,41.1 30.7,39.1 33.8,38.9"/>
-        <polygon fill="var(--logo-stars)" points="85,36 86.2,38.9 89.3,39.1 86.9,41.1 87.7,44.2 85,42.5 82.3,44.2 83.1,41.1 80.7,39.1 83.8,38.9"/>
-        <!-- Chamas internas simétricas -->
-        <path fill="url(#emblemFlameGrad)" d="M56 80c-5-8-10-18-6-31 1-4 4-8 5-12 2 5 0 11-1 16 2-3 4-7 4-11 2 7-1 15-1 22 0 5 1 11-1 16z"/>
-        <path fill="url(#emblemFlameGrad)" d="M51 79c-7-6-13-14-12-26 3 4 4 8 6 12 1 3 4 8 6 14z"/>
-        <path fill="url(#emblemFlameGrad)" d="M64 80c5-8 10-18 6-31-1-4-4-8-5-12-2 5 0 11 1 16-2-3-4-7-4-11-2 7 1 15 1 22 0 5-1 11 1 16z"/>
-        <path fill="url(#emblemFlameGrad)" d="M69 79c7-6 13-14 12-26-3 4-4 8-6 12-1 3-4 8-6 14z"/>
-        <!-- Duas mãos simétricas em concha -->
-        <path fill="var(--logo-hands)" d="M29 58c3-1 5 2 6 8 1 6 3 13 9 18 4 3 8 5 11 7 1 1 2 3 1 5l-2 9c-7-2-14-6-19-13-4-6-6-13-7-20-1-5-2-9-1-12 0-1 1-2 2-2z"/>
-        <path fill="var(--logo-hands)" d="M44 43c2 1 3 4 2 8-2 5-5 11-4 18 1 5 4 10 8 14-5-2-10-6-13-13-2-6-2-13 1-19 2-4 4-8 6-8z" opacity="0.88"/>
-        <path fill="var(--logo-hands)" d="M91 58c-3-1-5 2-6 8-1 6-3 13-9 18-4 3-8 5-11 7-1 1-2 3-1 5l2 9c7-2 14-6 19-13 4-6 6-13 7-20 1-5 2-9 1-12 0-1-1-2-2-2z"/>
-        <path fill="var(--logo-hands)" d="M76 43c-2 1-3 4-2 8 2 5 5 11 4 18-1 5-4 10-8 14 5-2 10-6 13-13 2-6 2-13-1-19-2-4-4-8-6-8z" opacity="0.88"/>
-    </symbol>
-</svg>
-
-<!-- Splash Screen / Tela de Carregamento -->
-<div id="splashScreen" class="splash-screen">
-    <svg class="splash-logo" width="96" height="96" role="img" aria-label="Meu Diário de Oração">
-        <use href="#brand-emblem"/>
-    </svg>
-    <p class="splash-text">Carregando seus alvos...</p>
-    <div id="splashFallback" class="splash-fallback is-hidden" role="alert">
-        <p>Não foi possível conectar agora. Verifique sua conexão e tente novamente.</p>
-        <button type="button" class="btn primary-btn" onclick="window.location.reload()">Tentar novamente</button>
+    <!-- Tela de Carregamento (com transição discreta e fallback no JS) -->
+    <div id="splashScreen" class="splash-screen" role="status" aria-live="polite">
+        <img src="logo.png" alt="Logo Meus Alvos de Oração" class="splash-logo">
+        <p class="splash-text">Carregando seus alvos...</p>
     </div>
-</div>
-<script>
-    setTimeout(function () {
-        var splash = document.getElementById('splashScreen');
-        var fallback = document.getElementById('splashFallback');
-        if (splash && !splash.classList.contains('hidden') && fallback) {
-            fallback.classList.remove('is-hidden');
-        }
-    }, 9000);
-</script>
 
-<!-- Cabeçalho Unificado Compacto -->
-<header class="app-header" id="top">
-    <div class="header-inner">
-        <div class="brand-lockup">
-            <svg class="logo" width="38" height="38" role="img" aria-label="Meu Diário de Oração">
-                <use href="#brand-emblem"/>
-            </svg>
-            <h1 class="main-title">Meus Alvos de Oração</h1>
-        </div>
+    <!-- Aviso de prazos vencidos ancorado no topo (não colide com o navegador flutuante) -->
+    <div id="expiredToast" class="toast-notification hidden" role="status" aria-live="polite">
+        <span id="expiredToastMessage">Você tem alvos com prazo vencido!</span>
+        <button type="button" id="closeExpiredToast" class="toast-close-btn" aria-label="Fechar aviso">×</button>
+    </div>
 
-        <nav class="main-menu is-hidden" id="mainMenu" aria-label="Navegação principal">
-            <button type="button" data-action="show-panel" data-panel="dailySection" class="btn nav-tab">Hoje</button>
-            <button type="button" data-action="show-panel" data-panel="mainPanel" class="btn nav-tab">Alvos Ativos</button>
-            <button type="button" data-action="show-panel" data-panel="archivedPanel" class="btn nav-tab archived-resolved">Arquivados</button>
-            <button type="button" data-action="show-panel" data-panel="resolvedPanel" class="btn nav-tab archived-resolved">Respondidos</button>
-            <button type="button" data-action="show-panel" data-panel="appContent" class="btn nav-tab nav-tab-primary">+ Novo Alvo</button>
-        </nav>
-
-        <div class="top-bar">
-            <button type="button" id="btnThemeToggle" class="icon-btn theme-toggle-btn" aria-label="Alternar tema claro e escuro" title="Alternar tema claro e escuro">
-                <svg class="theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                </svg>
-            </button>
-            <button type="button" id="btnConnectDrive" class="btn top-pill-btn drive-connect-btn is-hidden">Conectar ao Drive</button>
-            <span id="driveStatusTop" class="top-pill-btn drive-status-top is-hidden">Drive sincronizado</span>
-
-            <details class="header-more-menu is-hidden" id="secondaryMenu">
-                <summary class="btn icon-btn header-more-trigger" aria-label="Mais opções e relatórios" title="Mais opções">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="5" r="1.5"></circle>
-                        <circle cx="12" cy="12" r="1.5"></circle>
-                        <circle cx="12" cy="19" r="1.5"></circle>
+    <div class="app-shell">
+        <!-- Cabeçalho em 1 linha -->
+        <header class="app-header">
+            <div class="brand-lockup">
+                <img src="logo.png" alt="Logo Meus Alvos de Oração" class="logo">
+                <h1 class="brand-title">Meus Alvos de Oração</h1>
+            </div>
+            <div class="header-controls top-bar">
+                <button type="button" id="btnConnectDrive" class="top-pill-btn drive-connect-btn" style="display: none;">Conectar Drive</button>
+                <span id="driveStatusTop" class="top-pill-btn drive-status-top" style="display: none;">Drive conectado</span>
+                <span id="userStatusTop" class="top-pill-btn user-status-top" style="display: none;"></span>
+                <button type="button" id="btnThemeToggle" class="icon-btn" aria-label="Alternar tema claro e escuro" title="Alternar tema claro e escuro">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
                     </svg>
-                </summary>
-                <div class="header-more-dropdown">
-                    <span id="userStatusTop" class="user-status-top is-hidden"></span>
-                    <button type="button" data-action="view-perseverance-report" class="menu-item-btn">Minha Perseverança</button>
-                    <button type="button" data-action="view-interaction-report" class="menu-item-btn">Histórico por Alvo</button>
-                    <button type="button" id="forceDriveSyncButton" data-action="force-sync" class="menu-item-btn">Sincronizar Drive</button>
-                    <button type="button" id="btnLogoutTop" data-action="logout" class="menu-item-btn danger is-hidden">Sair</button>
-                </div>
-            </details>
-        </div>
-    </div>
-</header>
+                </button>
+                <button type="button" id="btnLogoutTop" data-action="logout" class="top-pill-btn logout-btn-top" style="display: none;">Sair</button>
+            </div>
+        </header>
 
-<main class="app-main">
-
-    <!-- Seção de Autenticação -->
-    <section id="authSection" class="auth-section minimal-auth" aria-label="Acesso à conta">
-        <div class="auth-card">
-            <svg class="auth-emblem" width="72" height="72" role="img" aria-label="Meu Diário de Oração">
-                <use href="#brand-emblem"/>
-            </svg>
-            <h2>Bem-vindo ao seu Diário</h2>
-            <p class="auth-subtitle">Acompanhe seus pedidos, prioridades e perseverança em oração.</p>
-            <button type="button" id="loginIconWrapper" class="btn primary-btn login-trigger-btn">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <!-- Área de Login -->
+        <section id="authSection" class="auth-section minimal-auth" aria-label="Acesso à conta">
+            <h2 class="auth-intro-title">Seu diário pessoal de intercessão</h2>
+            <p class="auth-intro-text">Entre com sua conta para acompanhar seus alvos diários, observações e perseverança.</p>
+            <button type="button" id="loginIconWrapper" class="login-icon-wrapper" title="Fazer Login">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
                     <polyline points="10 17 15 12 10 7"></polyline>
                     <line x1="15" y1="12" x2="3" y2="12"></line>
                 </svg>
-                <span>Entrar na minha conta</span>
+                <span>Entrar</span>
             </button>
-            <form id="emailAuthContainer" class="email-auth-container is-hidden" novalidate>
-                <div class="form-field">
+            <div id="emailAuthContainer" style="display: none;" class="email-auth-container">
+                <form id="emailAuthForm" novalidate>
                     <label for="loginEmail">E-mail</label>
                     <input type="email" id="loginEmail" placeholder="seu@email.com" autocomplete="email" required>
-                </div>
-                <div class="form-field">
                     <label for="loginPassword">Senha</label>
                     <input type="password" id="loginPassword" placeholder="Sua senha" autocomplete="current-password" required>
-                </div>
-                <button type="submit" id="btnEmailSignIn" class="btn primary-btn auth-btn">Entrar</button>
-            </form>
-        </div>
-    </section>
+                    <button type="submit" id="btnEmailSignIn" class="btn auth-btn">Entrar</button>
+                </form>
+            </div>
+        </section>
 
-    <!-- Workspace Diário (Layout Editorial Assimétrico no Desktop) -->
-    <div id="dailyWorkspace" class="daily-workspace is-hidden">
-        <div class="daily-main-col">
-            <section class="priority-section is-hidden" id="prioritySection" aria-labelledby="prioritySectionTitle">
-                <h2 class="priority-title-header" id="prioritySectionTitle">
-                    <span>Alvos Prioritários</span>
+        <!-- Navegação Principal por Abas -->
+        <nav class="app-nav main-menu" id="mainMenu" aria-label="Navegação principal" style="display: none;">
+            <button type="button" data-action="show-panel" data-panel="dailySection" class="nav-tab is-active" aria-current="page">Hoje</button>
+            <button type="button" data-action="show-panel" data-panel="mainPanel" class="nav-tab">Todos</button>
+            <button type="button" data-action="show-panel" data-panel="archivedPanel" class="nav-tab">Arquivados</button>
+            <button type="button" data-action="show-panel" data-panel="resolvedPanel" class="nav-tab">Respondidos</button>
+            <button type="button" data-action="show-panel" data-panel="appContent" class="nav-tab nav-tab-cta">+ Novo Alvo</button>
+        </nav>
+
+        <!-- Ações Secundárias Discretas -->
+        <div class="utility-bar" id="secondaryMenu" style="display: none;">
+            <button type="button" data-action="view-perseverance-report" class="utility-link">Relatório pessoal</button>
+            <span class="utility-dot" aria-hidden="true">·</span>
+            <button type="button" data-action="view-interaction-report" class="utility-link">Relatório por alvo</button>
+            <span class="utility-dot" aria-hidden="true">·</span>
+            <button type="button" id="forceDriveSyncButton" data-action="force-sync" class="utility-link">Sincronizar Drive</button>
+        </div>
+
+        <main>
+            <!-- Faixa Compacta de Constância (Perseverança + Semana) -->
+            <div class="perseverance-strip">
+                <section class="perseverance-section" id="perseveranceSection" style="display: none;" aria-label="Perseverança na intercessão">
+                    <div class="perseverance-row">
+                        <div class="perseverance-summary">
+                            <span class="perseverance-label">Perseverança</span>
+                            <span class="perseverance-stats" id="perseverancePercentage">
+                                <strong id="currentDaysText">0</strong> / <span id="recordDaysText">0</span> dias
+                            </span>
+                        </div>
+                        <div class="milestone-icons-area" id="milestoneIconsArea"></div>
+                    </div>
+                    <div class="perseverance-bar-container" title="Progresso em relação ao seu recorde">
+                        <div class="progress-bar" id="progressBarElement">
+                            <div class="progress" id="perseveranceProgressBar" style="width: 0%;"></div>
+                        </div>
+                    </div>
+                    <div class="milestone-legend">
+                        <span>Semente 7d</span>
+                        <span>Chama 15d</span>
+                        <span>Estrela 30d</span>
+                        <span>Árvore 100d</span>
+                        <span>Diamante 300d</span>
+                        <span>Sol 1000d</span>
+                    </div>
+                </section>
+
+                <section class="weekly-perseverance-chart" id="weeklyPerseveranceChart" style="display: none;" aria-label="Sua semana de oração">
+                    <div class="weekly-header">
+                        <h3>Semana</h3>
+                    </div>
+                    <div class="days-container">
+                        <div class="day">
+                            <span class="day-name">D</span>
+                            <span class="day-tick" id="day-0" aria-label="Domingo"></span>
+                        </div>
+                        <div class="day">
+                            <span class="day-name">S</span>
+                            <span class="day-tick" id="day-1" aria-label="Segunda"></span>
+                        </div>
+                        <div class="day">
+                            <span class="day-name">T</span>
+                            <span class="day-tick" id="day-2" aria-label="Terça"></span>
+                        </div>
+                        <div class="day">
+                            <span class="day-name">Q</span>
+                            <span class="day-tick" id="day-3" aria-label="Quarta"></span>
+                        </div>
+                        <div class="day">
+                            <span class="day-name">Q</span>
+                            <span class="day-tick" id="day-4" aria-label="Quinta"></span>
+                        </div>
+                        <div class="day">
+                            <span class="day-name">S</span>
+                            <span class="day-tick" id="day-5" aria-label="Sexta"></span>
+                        </div>
+                        <div class="day">
+                            <span class="day-name">S</span>
+                            <span class="day-tick" id="day-6" aria-label="Sábado"></span>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Formulário Novo Alvo -->
+            <section class="form-section" id="appContent" style="display: none;">
+                <div class="section-heading">
+                    <h2>Novo alvo de oração</h2>
+                </div>
+                <form id="prayerForm">
+                    <label for="title">Título</label>
+                    <input type="text" id="title" placeholder="Ex.: Saúde da família" required>
+
+                    <label for="details">Observações</label>
+                    <textarea id="details" placeholder="Escreva os detalhes do pedido..."></textarea>
+
+                    <div class="form-grid-row">
+                        <div>
+                            <label for="date">Data de criação</label>
+                            <input type="date" id="date" required>
+                        </div>
+                        <div>
+                            <label for="categorySelect">Categoria</label>
+                            <select id="categorySelect">
+                                <option value="" selected>-- Selecione uma categoria --</option>
+                                <option value="Família">Família</option>
+                                <option value="Pessoal">Pessoal</option>
+                                <option value="Igreja">Igreja</option>
+                                <option value="Trabalho">Trabalho</option>
+                                <option value="Sonho">Sonho</option>
+                                <option value="Profético">Profético</option>
+                                <option value="Promessas">Promessas</option>
+                                <option value="Esposa">Esposa</option>
+                                <option value="Filhas">Filhas</option>
+                                <option value="Ministério de Intercessão">Ministério de Intercessão</option>
+                                <option value="Outros">Outros</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="checkbox-container">
+                        <input type="checkbox" id="hasDeadline" name="hasDeadline">
+                        <label for="hasDeadline">Este alvo tem prazo de validade</label>
+                    </div>
+
+                    <div id="deadlineContainer" style="display: none;">
+                        <label for="deadlineDate">Prazo de validade</label>
+                        <input type="date" id="deadlineDate">
+                    </div>
+
+                    <div class="checkbox-container">
+                        <input type="checkbox" id="isPriority" name="isPriority">
+                        <label for="isPriority">Marcar como alvo prioritário</label>
+                    </div>
+
+                    <button type="submit" class="btn submit-btn">Adicionar alvo</button>
+                </form>
+            </section>
+
+            <hr class="section-separator" id="sectionSeparator" style="display: none;">
+
+            <!-- Alvos Prioritários -->
+            <section class="priority-section" id="prioritySection" style="display: none;">
+                <h2 class="priority-title-header">
+                    <span>Alvos prioritários</span>
                     <span class="priority-title-badge">Concluído</span>
                 </h2>
                 <div id="priorityTargetsList">
-                    <p>Carregando alvos prioritários...</p>
+                    <p class="empty-message">Carregando alvos prioritários...</p>
                 </div>
             </section>
 
-            <section class="daily-section is-hidden" id="dailySection" aria-labelledby="dailySectionTitle">
-                <div class="section-header-row">
-                    <h2 id="dailySectionTitle">Alvos de Oração do Dia</h2>
+            <!-- Alvos do Dia -->
+            <section class="daily-section" id="dailySection" style="display: none;">
+                <div class="section-heading">
+                    <h2>Alvos de hoje</h2>
                     <div class="daily-buttons-container">
-                        <button type="button" id="refreshDaily" class="btn secondary-outline-btn daily-action-btn">Renovar lista</button>
-                        <button type="button" id="copyDaily" class="btn secondary-outline-btn daily-action-btn">Copiar pendentes</button>
-                        <button type="button" id="viewDaily" class="btn secondary-outline-btn daily-view">Modo leitura</button>
-                        <button type="button" id="addManualTargetButton" class="btn primary-btn daily-action-btn">+ Incluir alvo</button>
+                        <button type="button" id="addManualTargetButton" class="btn daily-action-btn">+ Adicionar manual</button>
+                        <button type="button" id="refreshDaily" class="btn daily-action-btn">Sortear novos</button>
+                        <button type="button" id="copyDaily" class="btn daily-action-btn">Copiar pendentes</button>
+                        <button type="button" id="viewDaily" class="btn daily-view">Imprimir dia</button>
                     </div>
                 </div>
 
                 <div class="search-input-wrapper">
-                    <input type="text" id="searchDaily" placeholder="Pesquisar nos alvos de hoje..." aria-label="Pesquisar nos alvos de hoje" class="search-input">
+                    <input type="text" id="searchDaily" placeholder="Pesquisar nos alvos de hoje..." class="search-input" aria-label="Pesquisar nos alvos de hoje">
                     <button type="button" class="clear-search-btn" aria-label="Limpar busca" style="display: none;">&times;</button>
                 </div>
 
-                <div id="dailyCategoryFilters" class="manual-category-filters" role="group" aria-label="Filtrar alvos do dia por categoria"></div>
+                <div id="dailyCategoryFilters" class="manual-category-filters"></div>
 
-                <div id="dailyVerses" class="daily-verses"></div>
+                <div id="dailyVerses" class="daily-verses" style="display: none;"></div>
                 <div id="dailyTargets">
-                    <p>Carregando alvos do dia...</p>
+                    <p class="empty-message">Carregando alvos do dia...</p>
+                </div>
+
+                <div id="completionPopup" class="popup" role="dialog" aria-modal="true" aria-labelledby="completionPopupTitle" style="display: none;">
+                    <div class="popup-content">
+                        <h3 id="completionPopupTitle">Oração diária concluída</h3>
+                        <p>Você orou por todos os alvos selecionados para hoje.</p>
+                        <p id="popupVerse" class="popup-verse">“Versículo inspirador aqui.”</p>
+                        <button type="button" id="closePopup" class="btn btn-primary">Fechar</button>
+                    </div>
                 </div>
             </section>
-        </div>
 
-        <aside class="daily-rail" aria-label="Resumo de constância">
-            <div class="rail-card">
-                <div class="weekly-perseverance-chart is-hidden" id="weeklyPerseveranceChart">
-                    <div class="weekly-header">
-                        <h3>Sua Semana de Oração</h3>
+            <!-- Todos os Alvos Ativos -->
+            <section class="targets-section" id="mainPanel" style="display: none;">
+                <div class="section-heading">
+                    <h2>Todos os alvos ativos</h2>
+                </div>
+
+                <div class="search-input-wrapper">
+                    <input type="text" id="searchMain" placeholder="Pesquisar por título, detalhe, categoria ou observação..." class="search-input" aria-label="Pesquisar nos alvos ativos">
+                    <button type="button" class="clear-search-btn" aria-label="Limpar busca" style="display: none;">&times;</button>
+                </div>
+
+                <div id="mainCategoryFilters" class="manual-category-filters"></div>
+
+                <div class="filter-controls">
+                    <div class="filter-container">
+                        <input type="checkbox" id="showDeadlineOnly" name="showDeadlineOnly">
+                        <label for="showDeadlineOnly">Apenas com prazo</label>
                     </div>
-                    <div class="days-container">
-                        <div class="day">
-                            <span class="day-name">Dom</span>
-                            <span class="day-tick" id="day-0" aria-label="Domingo"></span>
-                        </div>
-                        <div class="day">
-                            <span class="day-name">Seg</span>
-                            <span class="day-tick" id="day-1" aria-label="Segunda"></span>
-                        </div>
-                        <div class="day">
-                            <span class="day-name">Ter</span>
-                            <span class="day-tick" id="day-2" aria-label="Terça"></span>
-                        </div>
-                        <div class="day">
-                            <span class="day-name">Qua</span>
-                            <span class="day-tick" id="day-3" aria-label="Quarta"></span>
-                        </div>
-                        <div class="day">
-                            <span class="day-name">Qui</span>
-                            <span class="day-tick" id="day-4" aria-label="Quinta"></span>
-                        </div>
-                        <div class="day">
-                            <span class="day-name">Sex</span>
-                            <span class="day-tick" id="day-5" aria-label="Sexta"></span>
-                        </div>
-                        <div class="day">
-                            <span class="day-name">Sáb</span>
-                            <span class="day-tick" id="day-6" aria-label="Sábado"></span>
-                        </div>
+                    <div class="filter-container">
+                        <input type="checkbox" id="showExpiredOnlyMain" name="showExpiredOnlyMain">
+                        <label for="showExpiredOnlyMain">Apenas vencidos</label>
                     </div>
                 </div>
 
-                <div class="perseverance-section is-hidden" id="perseveranceSection">
-                    <div class="perseverance-header">
-                        <h2>Perseverança</h2>
-                    </div>
-                    <div class="milestone-icons-area" id="milestoneIconsArea"></div>
+                <div id="targetList">
+                    <p class="empty-message">Carregando alvos...</p>
+                </div>
+                <div id="pagination-mainPanel" class="pagination"></div>
+            </section>
 
-                    <p class="perseverance-stat-label" id="perseverancePercentage">
-                        Sequência: <strong id="currentDaysText">0</strong> dias · Recorde: <strong id="recordDaysText">0</strong> dias
-                    </p>
-                    <div class="perseverance-bar-container">
-                        <div class="progress-bar" id="progressBarElement" role="progressbar" aria-label="Progresso em relação ao recorde pessoal" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0">
-                            <div class="progress" id="perseveranceProgressBar" style="width: 0%;"></div>
-                        </div>
-                    </div>
-
-                    <p class="milestone-legend">
-                        Marcos: 7d · 15d · 30d · 100d · 300d · 1000d
-                    </p>
+            <!-- Alvos Arquivados -->
+            <section class="targets-section" id="archivedPanel" style="display: none;">
+                <div class="section-heading">
+                    <h2>Alvos arquivados</h2>
                 </div>
 
-                <div id="dailySummaryCounter" class="daily-summary-counter" aria-live="polite"></div>
-            </div>
-        </aside>
+                <div class="search-input-wrapper">
+                    <input type="text" id="searchArchived" placeholder="Pesquisar nos arquivados..." class="search-input" aria-label="Pesquisar nos alvos arquivados">
+                    <button type="button" class="clear-search-btn" aria-label="Limpar busca" style="display: none;">&times;</button>
+                </div>
+
+                <div id="archivedList">
+                    <p class="empty-message">Carregando arquivados...</p>
+                </div>
+                <div id="pagination-archivedPanel" class="pagination"></div>
+            </section>
+
+            <!-- Alvos Respondidos -->
+            <section class="targets-section" id="resolvedPanel" style="display: none;">
+                <div class="section-heading">
+                    <h2>Alvos respondidos</h2>
+                </div>
+
+                <div class="search-input-wrapper">
+                    <input type="text" id="searchResolved" placeholder="Pesquisar nos respondidos..." class="search-input" aria-label="Pesquisar nos alvos respondidos">
+                    <button type="button" class="clear-search-btn" aria-label="Limpar busca" style="display: none;">&times;</button>
+                </div>
+
+                <div id="resolvedList">
+                    <p class="empty-message">Carregando respondidos...</p>
+                </div>
+                <div id="pagination-resolvedPanel" class="pagination"></div>
+            </section>
+        </main>
     </div>
 
-    <!-- Formulário Novo Alvo -->
-    <section class="form-section is-hidden" id="appContent" aria-labelledby="newTargetTitle">
-        <h2 id="newTargetTitle">Cadastrar Novo Alvo de Oração</h2>
-        <form id="prayerForm">
-            <label for="title">Título:</label>
-            <input type="text" id="title" placeholder="Ex.: Saúde da Família" required>
-
-            <label for="details">Detalhes do pedido:</label>
-            <textarea id="details" placeholder="Descreva o motivo de oração..."></textarea>
-
-            <label for="date">Data de início:</label>
-            <input type="date" id="date" required>
-
-            <div class="checkbox-container">
-                <input type="checkbox" id="hasDeadline" name="hasDeadline">
-                <label for="hasDeadline">Definir data limite</label>
+    <!-- Modal: Adicionar Alvo Manualmente ao Dia -->
+    <div id="manualTargetModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="manualTargetModalTitle" style="display: none;">
+        <div class="modal-content">
+            <button type="button" class="close-button" id="closeManualTargetModal" aria-label="Fechar janela">×</button>
+            <h2 id="manualTargetModalTitle">Adicionar alvo ao dia</h2>
+            <label for="manualTargetSearchInput">Pesquisar alvo ativo</label>
+            <input type="text" id="manualTargetSearchInput" placeholder="Digite título, detalhe ou categoria...">
+            <div id="manualTargetCategoryFilters" class="manual-category-filters"></div>
+            <div id="manualTargetSearchResults" class="manual-search-results">
+                <p class="empty-message">Digite algo para buscar...</p>
             </div>
-
-            <div id="deadlineContainer" class="is-hidden">
-                <label for="deadlineDate">Data limite:</label>
-                <input type="date" id="deadlineDate">
-            </div>
-
-            <div class="checkbox-container">
-                <input type="checkbox" id="isPriority" name="isPriority">
-                <label for="isPriority">Marcar como alvo prioritário</label>
-            </div>
-
-            <label for="categorySelect">Categoria:</label>
-            <select id="categorySelect">
-                <option value="" selected>Selecione uma categoria</option>
-                <option value="Família">Família</option>
-                <option value="Pessoal">Pessoal</option>
-                <option value="Igreja">Igreja</option>
-                <option value="Trabalho">Trabalho</option>
-                <option value="Sonho">Sonho</option>
-                <option value="Profético">Profético</option>
-                <option value="Promessas">Promessas</option>
-                <option value="Esposa">Esposa</option>
-                <option value="Filhas">Filhas</option>
-                <option value="Ministério de Intercessão">Ministério de Intercessão</option>
-                <option value="Outros">Outros</option>
-            </select>
-
-            <button type="submit" class="btn primary-btn submit-btn">Adicionar Alvo</button>
-        </form>
-    </section>
-
-    <!-- Painel Alvos Ativos -->
-    <section class="targets-section is-hidden" id="mainPanel" aria-labelledby="mainPanelTitle">
-        <h2 id="mainPanelTitle">Alvos de Oração Ativos</h2>
-
-        <div class="search-input-wrapper">
-            <input type="text" id="searchMain" placeholder="Pesquisar por título, detalhe, categoria ou observação..." aria-label="Pesquisar nos alvos ativos" class="search-input">
-            <button type="button" class="clear-search-btn" aria-label="Limpar busca" style="display: none;">&times;</button>
-        </div>
-
-        <div id="mainCategoryFilters" class="manual-category-filters" role="group" aria-label="Filtrar alvos ativos por categoria"></div>
-
-        <div class="filter-controls">
-            <div class="filter-container">
-                <input type="checkbox" id="showDeadlineOnly" name="showDeadlineOnly">
-                <label for="showDeadlineOnly">Mostrar apenas com prazo</label>
-            </div>
-            <div class="filter-container">
-                <input type="checkbox" id="showExpiredOnlyMain" name="showExpiredOnlyMain">
-                <label for="showExpiredOnlyMain">Mostrar apenas com prazo vencido</label>
-            </div>
-        </div>
-
-        <div id="targetList">
-            <p>Carregando alvos...</p>
-        </div>
-        <div id="pagination-mainPanel" class="pagination"></div>
-    </section>
-
-    <!-- Painel Arquivados -->
-    <section class="targets-section is-hidden" id="archivedPanel" aria-labelledby="archivedPanelTitle">
-        <h2 id="archivedPanelTitle">Alvos Arquivados</h2>
-
-        <div class="search-input-wrapper">
-            <input type="text" id="searchArchived" placeholder="Pesquisar nos arquivados..." aria-label="Pesquisar nos alvos arquivados" class="search-input">
-            <button type="button" class="clear-search-btn" aria-label="Limpar busca" style="display: none;">&times;</button>
-        </div>
-
-        <div id="archivedList">
-            <p>Carregando arquivados...</p>
-        </div>
-        <div id="pagination-archivedPanel" class="pagination"></div>
-    </section>
-
-    <!-- Painel Respondidos -->
-    <section class="targets-section is-hidden" id="resolvedPanel" aria-labelledby="resolvedPanelTitle">
-        <h2 id="resolvedPanelTitle">Alvos Respondidos</h2>
-
-        <div class="search-input-wrapper">
-            <input type="text" id="searchResolved" placeholder="Pesquisar nos respondidos..." aria-label="Pesquisar nos alvos respondidos" class="search-input">
-            <button type="button" class="clear-search-btn" aria-label="Limpar busca" style="display: none;">&times;</button>
-        </div>
-
-        <div id="resolvedList">
-            <p>Carregando respondidos...</p>
-        </div>
-        <div id="pagination-resolvedPanel" class="pagination"></div>
-    </section>
-
-</main>
-
-<!-- Modal / Scrim de Conclusão Diária -->
-<div id="completionPopup" class="modal popup-modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="completionPopupTitle">
-    <div class="modal-content popup-content">
-        <h3 id="completionPopupTitle">Parabéns!</h3>
-        <p>Você orou por todos os alvos selecionados para hoje!</p>
-        <p id="popupVerse" class="popup-verse">“Versículo inspirador aqui.”</p>
-        <button type="button" id="closePopup" class="btn primary-btn">Fechar</button>
-    </div>
-</div>
-
-<!-- Modal / Bottom Sheet para Adicionar Alvo Manualmente ao Dia -->
-<div id="manualTargetModal" class="modal bottom-sheet-modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="manualModalTitle">
-    <div class="modal-content">
-        <div class="sheet-handle" aria-hidden="true"></div>
-        <div class="modal-header-row">
-            <h2 id="manualModalTitle">Incluir alvo no dia</h2>
-            <button type="button" class="close-button" id="closeManualTargetModal" aria-label="Fechar janela">&times;</button>
-        </div>
-        <div class="search-input-wrapper modal-search-wrapper">
-            <input type="text" id="manualTargetSearchInput" placeholder="Buscar por título, detalhe ou categoria..." aria-label="Pesquisar alvo ativo para incluir no dia" class="search-input">
-            <button type="button" class="clear-search-btn" aria-label="Limpar busca" style="display: none;">&times;</button>
-        </div>
-
-        <div id="manualTargetCategoryFilters" class="manual-category-filters" role="group" aria-label="Filtrar por categoria"></div>
-
-        <div id="manualTargetSearchResults" class="manual-search-results">
-            <p>Digite algo para buscar...</p>
         </div>
     </div>
-</div>
 
-<!-- Navegador Flutuante (mobile, apenas em dailySection com >= 2 alvos; ordem DOM = visual) -->
-<nav id="floatingNav" class="floating-nav hidden" aria-label="Navegação rápida entre alvos">
-    <a href="#top" class="nav-btn top-btn" title="Ir para o Topo" aria-label="Ir para o topo">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-            <polyline points="9 22 9 12 15 12 15 22"></polyline>
-        </svg>
-    </a>
-    <a href="#prioritySection" class="nav-btn priority-btn" title="Ir para Alvos Prioritários" aria-label="Ir para alvos prioritários">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-        </svg>
-    </a>
-    <a href="#dailySection" class="nav-btn daily-btn" title="Ir para Alvos do Dia" aria-label="Ir para alvos do dia">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="4"></circle>
-            <line x1="12" y1="2" x2="12" y2="5"></line>
-            <line x1="12" y1="19" x2="12" y2="22"></line>
-            <line x1="4.22" y1="4.22" x2="6.34" y2="6.34"></line>
-            <line x1="17.66" y1="17.66" x2="19.78" y2="19.78"></line>
-            <line x1="2" y1="12" x2="5" y2="12"></line>
-            <line x1="19" y1="12" x2="22" y2="12"></line>
-            <line x1="4.22" y1="19.78" x2="6.34" y2="17.66"></line>
-            <line x1="17.66" y1="6.34" x2="19.78" y2="4.22"></line>
-        </svg>
-    </a>
-    <a href="#" data-action="scroll-up" class="nav-btn up-btn" title="Alvo Anterior" aria-label="Ir para o alvo anterior">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="18 15 12 9 6 15"></polyline>
-        </svg>
-    </a>
-    <a href="#" data-action="scroll-down" class="nav-btn down-btn" title="Próximo Alvo" aria-label="Ir para o próximo alvo">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="6 9 12 15 18 9"></polyline>
-        </svg>
-    </a>
-</nav>
+    <!-- Modal de Confirmação / Entrada acessível (substitui confirm/prompt nativos) -->
+    <div id="appDialogModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="appDialogTitle" style="display: none;">
+        <div class="modal-content modal-dialog-sm">
+            <h2 id="appDialogTitle">Confirmar ação</h2>
+            <p id="appDialogMessage" class="dialog-message"></p>
+            <div id="appDialogInputWrap" style="display: none;">
+                <label for="appDialogInput" class="sr-only">Texto</label>
+                <input type="text" id="appDialogInput" autocomplete="off">
+            </div>
+            <div class="modal-buttons">
+                <button type="button" id="appDialogCancel" class="btn modal-cancel-btn">Cancelar</button>
+                <button type="button" id="appDialogConfirm" class="btn btn-primary modal-action-btn">Confirmar</button>
+            </div>
+        </div>
+    </div>
 
-<!-- Toast de Notificação para Prazos Vencidos -->
-<div id="expiredToast" class="toast-notification hidden" role="alert" aria-live="polite">
-    <span id="expiredToastMessage">Você tem alvos com prazo vencido!</span>
-    <button type="button" id="closeExpiredToast" class="toast-close-btn" aria-label="Fechar aviso">&times;</button>
-</div>
+    <!-- Navegador Flutuante (visível na tela inicial quando há alvos) -->
+    <nav id="floatingNav" class="floating-nav hidden" aria-label="Atalhos de rolagem">
+        <a href="#top" class="nav-btn top-btn" title="Ir para o topo" aria-label="Ir para o topo">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+        </a>
+        <a href="#prioritySection" class="nav-btn priority-btn" title="Ir para alvos prioritários" aria-label="Ir para alvos prioritários">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+        </a>
+        <a href="#dailySection" class="nav-btn daily-btn" title="Ir para alvos do dia" aria-label="Ir para alvos do dia">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
+        </a>
+        <a href="#" data-action="scroll-up" class="nav-btn up-btn" title="Alvo anterior" aria-label="Alvo anterior">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"></polyline></svg>
+        </a>
+        <a href="#" data-action="scroll-down" class="nav-btn down-btn" title="Próximo alvo" aria-label="Próximo alvo">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </a>
+    </nav>
 
-<!-- Scripts da API do Google (Drive) e Identity Services (GIS) -->
-<script async defer src="https://apis.google.com/js/api.js"></script>
-<script async defer src="https://accounts.google.com/gsi/client"></script>
-<script type="module" src="js/script.js"></script>
+    <!-- Scripts da API do Google (Drive) e Identity Services (GIS) -->
+    <script async defer src="https://apis.google.com/js/api.js"></script>
+    <script async defer src="https://accounts.google.com/gsi/client"></script>
+    <script type="module" src="js/script.js"></script>
 </body>
 </html>

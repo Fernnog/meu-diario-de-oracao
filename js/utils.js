@@ -3,6 +3,91 @@
 
 import { MILESTONES } from './config.js';
 
+const THEME_STORAGE_KEY = 'prayer_journal_theme';
+
+/**
+ * Escapa caracteres especiais HTML para evitar XSS preservando
+ * acentos do português, "&", aspas e texto legível.
+ * @param {*} value
+ * @returns {string}
+ */
+export function escapeHTML(value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+/**
+ * Escapa HTML e preserva quebras de linha como <br>.
+ * @param {*} value
+ * @returns {string}
+ */
+export function formatMultilineHTML(value) {
+    return escapeHTML(value).replace(/\r?\n/g, '<br>');
+}
+
+/**
+ * Atualiza o ícone SVG, o aria-label e a meta theme-color de acordo com o tema ativo.
+ */
+function applyThemeVisuals(theme, buttonEl) {
+    document.documentElement.dataset.theme = theme;
+    const meta = document.getElementById('themeColorMeta');
+    if (meta) {
+        meta.setAttribute('content', theme === 'dark' ? '#141210' : '#F5F4F0');
+    }
+    if (!buttonEl) return;
+
+    const isDark = theme === 'dark';
+    const label = isDark ? 'Ativar modo claro' : 'Ativar modo escuro';
+    buttonEl.setAttribute('aria-label', label);
+    buttonEl.setAttribute('title', label);
+    buttonEl.innerHTML = isDark
+        ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>'
+        : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+}
+
+/**
+ * Inicializa o botão de alternância claro/escuro compartilhado entre index.html e orei.html.
+ * @param {string} [buttonId='btnThemeToggle']
+ */
+export function initThemeToggle(buttonId = 'btnThemeToggle') {
+    const btn = document.getElementById(buttonId);
+    const current = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    applyThemeVisuals(current, btn);
+
+    if (btn) {
+        btn.addEventListener('click', () => {
+            const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            try {
+                localStorage.setItem(THEME_STORAGE_KEY, next);
+            } catch (e) {
+                // Ignora indisponibilidade de localStorage (ex.: modo privado restrito)
+            }
+            applyThemeVisuals(next, btn);
+        });
+    }
+
+    if (window.matchMedia) {
+        const media = window.matchMedia('(prefers-color-scheme: dark)');
+        const onSystemChange = (event) => {
+            let saved = null;
+            try {
+                saved = localStorage.getItem(THEME_STORAGE_KEY);
+            } catch (e) {
+                saved = null;
+            }
+            if (!saved) {
+                applyThemeVisuals(event.matches ? 'dark' : 'light', btn);
+            }
+        };
+        if (media.addEventListener) media.addEventListener('change', onSystemChange);
+    }
+}
+
 /**
  * Formata um objeto Date para exibição ao usuário (ex: 27/10/2023).
  * Utiliza toLocaleDateString para respeitar o fuso horário local do usuário na exibição.
@@ -58,11 +143,10 @@ export function timeElapsed(startDate, endDate = new Date()) {
     const diffInHours = Math.floor(diffInMinutes / 60);
     if (diffInHours < 24) return `${diffInHours} hr`;
     const diffInDays = Math.floor(diffInHours / 24);
-    if (diffInDays < 30) return `${diffInDays} ${diffInDays === 1 ? 'dia' : 'dias'}`;
+    if (diffInDays < 30) return `${diffInDays} dias`;
     const diffInMonths = Math.floor(diffInDays / 30.44);
-    if (diffInMonths < 12) return `${diffInMonths} ${diffInMonths === 1 ? 'mês' : 'meses'}`;
-    const diffInYears = Math.floor(diffInDays / 365.25);
-    return `${diffInYears} ${diffInYears === 1 ? 'ano' : 'anos'}`;
+    if (diffInMonths < 12) return `${diffInMonths} meses`;
+    return `${Math.floor(diffInDays / 365.25)} anos`;
 }
 
 /**
@@ -110,12 +194,14 @@ export function calculateMilestones(consecutiveDays) {
  * Gera e inicia o download de um PDF para um alvo de oração.
  * @param {object} target - O objeto do alvo a ser exportado.
  */
-export function generateAndDownloadPdf(target) {
+export function generateAndDownloadPdf(target, onError) {
     // Assegura que a biblioteca jsPDF foi carregada
     if (!window.jspdf) {
         console.error("jsPDF não está carregado!");
-        alert("Não foi possível gerar o PDF. A biblioteca de exportação não foi carregada.");
-        return;
+        if (typeof onError === 'function') {
+            onError("Não foi possível gerar o PDF. A biblioteca de exportação não foi carregada.");
+        }
+        return false;
     }
 
     const { jsPDF } = window.jspdf;
@@ -174,6 +260,7 @@ export function generateAndDownloadPdf(target) {
     }
 
     // Gera o nome do arquivo e salva
-    const fileName = `${target.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.pdf`;
+    const fileName = `${(target.title || 'alvo_oracao').replace(/[^a-z0-9]/gi, '_').toLowerCase()}.pdf`;
     doc.save(fileName);
+    return true;
 }

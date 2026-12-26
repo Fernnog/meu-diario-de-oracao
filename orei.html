@@ -3,115 +3,84 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Relatório por Alvo</title>
-    <meta name="theme-color" content="#F7F3EC" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#181512" media="(prefers-color-scheme: dark)">
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cstyle%3E.h%7Bfill:%234A2E1A%7D.r%7Bstroke:%238C4E12%7D.f%7Bfill:%23D9771E%7D.s%7Bfill:%23A86E1D%7D@media(prefers-color-scheme:dark)%7B.h%7Bfill:%23C7A580%7D.r%7Bstroke:%23E5B85C%7D.f%7Bfill:%23F2A944%7D.s%7Bfill:%23F2C974%7D%7D%3C/style%3E%3Cpath class='r' d='M20 56A26 26 0 1 1 44 56' fill='none' stroke-width='4' stroke-linecap='round'/%3E%3Cpolygon class='s' points='32,10 33.8,14.5 38.6,14.8 34.9,17.9 36.1,22.6 32,20 27.9,22.6 29.1,17.9 25.4,14.8 30.2,14.5'/%3E%3Cpath class='f' d='M32 23c4 6 7 11 7 16a7 7 0 0 1-14 0c0-5 3-10 7-16z'/%3E%3Cpath class='h' d='M16 34c3 0 5 6 7 11 2 3 5 5 7 7l-2 5c-5-2-10-6-12-13-1-4-1-8-2-10zM48 34c-3 0-5 6-7 11-2 3-5 5-7 7l2 5c5-2 10-6 12-13 1-4 1-8 2-10z'/%3E%3C/svg%3E">
-    <link rel="icon" href="images/favicon.ico" sizes="any">
-    <link rel="apple-touch-icon" href="images/android-chrome-192x192.png">
+    <meta name="theme-color" content="#F5F4F0" id="themeColorMeta">
+    <title>Relatório de Perseverança</title>
     <script>
         (function () {
             try {
-                var saved = localStorage.getItem('prayerDiaryTheme');
-                if (saved === 'light' || saved === 'dark') {
-                    document.documentElement.setAttribute('data-theme', saved);
-                }
-            } catch (e) {}
+                var saved = localStorage.getItem('prayer_journal_theme');
+                var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var theme = (saved === 'dark' || saved === 'light') ? saved : (prefersDark ? 'dark' : 'light');
+                document.documentElement.dataset.theme = theme;
+                var meta = document.getElementById('themeColorMeta');
+                if (meta) meta.setAttribute('content', theme === 'dark' ? '#141210' : '#F5F4F0');
+            } catch (e) {
+                document.documentElement.dataset.theme = 'light';
+            }
         })();
     </script>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&display=swap">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap">
     <link rel="stylesheet" href="styles/base.css">
     <link rel="stylesheet" href="styles/components.css">
     <link rel="stylesheet" href="styles/orei.css">
+    <link rel="icon" href="images/favicon.ico" type="image/x-icon">
 </head>
-<body>
+<body class="report-page">
+    <div class="app-shell">
+        <header class="app-header">
+            <div class="brand-lockup">
+                <img src="logo.png" alt="Logo Meus Alvos de Oração" class="logo">
+                <h1 class="brand-title">Relatório de Perseverança</h1>
+            </div>
+            <div class="header-controls top-bar">
+                <button type="button" id="btnThemeToggle" class="icon-btn" aria-label="Alternar tema claro e escuro" title="Alternar tema claro e escuro">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                </button>
+                <button type="button" id="btnLogoutReport" class="top-pill-btn logout-btn-top" style="display: none;">Sair</button>
+            </div>
+        </header>
 
-<!-- Sprite SVG vetorial adaptativo -->
-<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
-    <defs>
-        <linearGradient id="emblemRingGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" style="stop-color:var(--logo-ring-top)"/>
-            <stop offset="100%" style="stop-color:var(--logo-ring-bottom)"/>
-        </linearGradient>
-        <linearGradient id="emblemFlameGrad" x1="0%" y1="100%" x2="0%" y2="0%">
-            <stop offset="0%" style="stop-color:var(--logo-flame-start)"/>
-            <stop offset="100%" style="stop-color:var(--logo-flame-end)"/>
-        </linearGradient>
-    </defs>
-    <symbol id="brand-emblem" viewBox="0 0 120 120">
-        <path d="M44 106A49 49 0 1 1 76 106" fill="none" stroke="url(#emblemRingGrad)" stroke-width="5" stroke-linecap="round"/>
-        <polygon fill="var(--logo-stars)" points="60,18 62.1,23.2 67.7,23.6 63.4,27.2 64.8,32.7 60,29.7 55.2,32.7 56.6,27.2 52.3,23.6 57.9,23.2"/>
-        <polygon fill="var(--logo-stars)" points="45,25 46.5,28.7 50.5,29 47.4,31.6 48.4,35.5 45,33.4 41.6,35.5 42.6,31.6 39.5,29 43.5,28.7"/>
-        <polygon fill="var(--logo-stars)" points="75,25 76.5,28.7 80.5,29 77.4,31.6 78.4,35.5 75,33.4 71.6,35.5 72.6,31.6 69.5,29 73.5,28.7"/>
-        <polygon fill="var(--logo-stars)" points="35,36 36.2,38.9 39.3,39.1 36.9,41.1 37.7,44.2 35,42.5 32.3,44.2 33.1,41.1 30.7,39.1 33.8,38.9"/>
-        <polygon fill="var(--logo-stars)" points="85,36 86.2,38.9 89.3,39.1 86.9,41.1 87.7,44.2 85,42.5 82.3,44.2 83.1,41.1 80.7,39.1 83.8,38.9"/>
-        <path fill="url(#emblemFlameGrad)" d="M56 80c-5-8-10-18-6-31 1-4 4-8 5-12 2 5 0 11-1 16 2-3 4-7 4-11 2 7-1 15-1 22 0 5 1 11-1 16z"/>
-        <path fill="url(#emblemFlameGrad)" d="M51 79c-7-6-13-14-12-26 3 4 4 8 6 12 1 3 4 8 6 14z"/>
-        <path fill="url(#emblemFlameGrad)" d="M64 80c5-8 10-18 6-31-1-4-4-8-5-12-2 5 0 11 1 16-2-3-4-7-4-11-2 7 1 15 1 22 0 5-1 11 1 16z"/>
-        <path fill="url(#emblemFlameGrad)" d="M69 79c7-6 13-14 12-26-3 4-4 8-6 12-1 3-4 8-6 14z"/>
-        <path fill="var(--logo-hands)" d="M29 58c3-1 5 2 6 8 1 6 3 13 9 18 4 3 8 5 11 7 1 1 2 3 1 5l-2 9c-7-2-14-6-19-13-4-6-6-13-7-20-1-5-2-9-1-12 0-1 1-2 2-2z"/>
-        <path fill="var(--logo-hands)" d="M44 43c2 1 3 4 2 8-2 5-5 11-4 18 1 5 4 10 8 14-5-2-10-6-13-13-2-6-2-13 1-19 2-4 4-8 6-8z" opacity="0.88"/>
-        <path fill="var(--logo-hands)" d="M91 58c-3-1-5 2-6 8-1 6-3 13-9 18-4 3-8 5-11 7-1 1-2 3-1 5l2 9c7-2 14-6 19-13 4-6 6-13 7-20 1-5 2-9 1-12 0-1-1-2-2-2z"/>
-        <path fill="var(--logo-hands)" d="M76 43c-2 1-3 4-2 8 2 5 5 11 4 18-1 5-4 10-8 14 5-2 10-6 13-13 2-6 2-13-1-19-2-4-4-8-6-8z" opacity="0.88"/>
-    </symbol>
-</svg>
-
-<header class="app-header">
-    <div class="header-inner">
-        <div class="brand-lockup">
-            <svg class="logo" width="38" height="38" role="img" aria-label="Meu Diário de Oração">
-                <use href="#brand-emblem"/>
-            </svg>
-            <h1 class="main-title">Relatório por Alvo</h1>
-        </div>
-
-        <nav class="main-menu is-hidden" id="mainMenu" aria-label="Navegação principal">
-            <button type="button" id="backToMainButton" class="btn nav-tab">← Hoje</button>
-            <button type="button" id="viewAllTargetsButton" class="btn nav-tab">Alvos Ativos</button>
-            <button type="button" id="viewArchivedButton" class="btn nav-tab archived-resolved">Arquivados</button>
-            <button type="button" id="viewResolvedButton" class="btn nav-tab archived-resolved">Respondidos</button>
+        <nav class="app-nav main-menu" id="mainMenu" aria-label="Navegação do relatório" style="display: none;">
+            <button type="button" id="backToMainButton" class="nav-tab">Hoje</button>
+            <button type="button" id="viewAllTargetsButton" class="nav-tab">Todos os alvos</button>
+            <button type="button" id="viewArchivedButton" class="nav-tab">Arquivados</button>
+            <button type="button" id="viewResolvedButton" class="nav-tab">Respondidos</button>
         </nav>
 
-        <div class="top-bar">
-            <button type="button" id="btnThemeToggle" class="icon-btn theme-toggle-btn" aria-label="Alternar tema claro e escuro" title="Alternar tema claro e escuro">
-                <svg class="theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                </svg>
-            </button>
-            <span id="authStatusReport" class="top-pill-btn user-status-top">Verificando autenticação...</span>
-            <button type="button" id="btnLogoutReport" class="btn top-pill-btn logout-btn-top is-hidden">Sair</button>
-        </div>
+        <main>
+            <div class="auth-status-container-report">
+                <p id="authStatusReport" class="auth-status">Verificando autenticação...</p>
+            </div>
+
+            <section class="report-container" id="mainReportContainer" style="display: none;">
+                <div class="section-heading">
+                    <h2>Detalhes e interações por alvo</h2>
+                </div>
+
+                <div class="search-input-wrapper">
+                    <input type="text" id="searchReport" placeholder="Pesquisar por título, detalhe ou categoria..." class="search-input" aria-label="Pesquisar no relatório">
+                    <button type="button" class="clear-search-btn" aria-label="Limpar busca" style="display: none;">&times;</button>
+                </div>
+
+                <div class="filter-options" role="group" aria-label="Filtrar por situação">
+                    <label class="filter-chip"><input type="checkbox" id="filterAtivo" checked><span>Ativo</span></label>
+                    <label class="filter-chip"><input type="checkbox" id="filterArquivado"><span>Arquivado</span></label>
+                    <label class="filter-chip"><input type="checkbox" id="filterRespondido"><span>Respondido</span></label>
+                </div>
+
+                <div id="reportList" class="report-list">
+                    <p class="empty-message">Carregando...</p>
+                </div>
+
+                <div id="pagination" class="pagination"></div>
+            </section>
+        </main>
     </div>
-</header>
 
-<main class="app-main">
-    <section id="unauthenticatedReportBox" class="report-auth-empty is-hidden">
-        <h2>Acesso necessário</h2>
-        <p>Faça login na página inicial para consultar o histórico de orações por alvo.</p>
-        <a href="index.html" class="btn primary-btn">← Ir para Login / Hoje</a>
-    </section>
-
-    <section class="report-container is-hidden" id="mainReportContainer" aria-labelledby="reportSectionTitle">
-        <h2 id="reportSectionTitle">Detalhes dos Alvos</h2>
-
-        <div class="search-input-wrapper report-search-wrapper">
-            <input type="text" id="searchReport" placeholder="Pesquisar por título, detalhe ou categoria..." aria-label="Pesquisar no relatório por alvo" class="search-input">
-            <button type="button" class="clear-search-btn" aria-label="Limpar busca" style="display: none;">&times;</button>
-        </div>
-
-        <div class="filter-options" role="group" aria-label="Filtrar por status">
-            <label><input type="checkbox" id="filterAtivo" checked>Ativo</label>
-            <label><input type="checkbox" id="filterArquivado">Arquivado</label>
-            <label><input type="checkbox" id="filterRespondido">Respondido</label>
-        </div>
-
-        <div id="reportList" class="report-list">
-            <p>Carregando...</p>
-        </div>
-        <div id="pagination" class="pagination"></div>
-    </section>
-</main>
-
-<script type="module" src="js/orei.js"></script>
+    <script type="module" src="js/orei.js"></script>
 </body>
 </html>

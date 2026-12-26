@@ -1,189 +1,175 @@
-/* styles/orei.css — Página Relatório por Alvo (tokens unificados) */
+/* styles/orei.css
+ * Estilos específicos da página de relatório (orei.html),
+ * usando integralmente os tokens de tema claro/escuro de base.css.
+ */
 
-.report-container,
-.report-auth-empty {
-    padding: 24px;
-    max-width: 780px;
-    width: 100%;
-    margin: 0 auto;
-    background-color: var(--bg-surface);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-sm);
+.auth-status-container-report {
+    margin: 14px 0;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border-subtle);
-}
-
-.report-auth-empty {
+    background-color: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: 0.875rem;
     text-align: center;
-    padding: 36px 24px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
 }
 
-.report-auth-empty p {
+.auth-status {
     margin: 0;
     color: var(--text-secondary);
-    max-width: 48ch;
 }
 
-.report-container h2 {
-    margin-bottom: 16px;
-    font-size: 1.5rem;
-    text-align: center;
+.report-container {
+    margin-top: 16px;
 }
 
-.report-search-wrapper {
-    max-width: 440px;
-    margin: 0 auto 14px;
-}
-
+/* Filtros por status como chips confortáveis */
 .filter-options {
     display: flex;
-    justify-content: center;
     flex-wrap: wrap;
-    gap: 18px;
-    margin-bottom: 18px;
-    padding-bottom: 14px;
-    border-bottom: 1px solid var(--border-subtle);
+    justify-content: center;
+    gap: 8px;
+    margin: 10px 0 16px;
 }
 
-.filter-options label {
+.filter-chip {
     display: inline-flex;
     align-items: center;
     gap: 8px;
+    min-height: 40px;
+    padding: 6px 14px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-subtle);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    font-weight: 500;
     cursor: pointer;
-    font-size: 0.9375rem;
-    color: var(--text-secondary);
-    min-height: 36px;
+    user-select: none;
 }
 
+.filter-chip input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--accent-primary);
+    cursor: pointer;
+}
+
+/* Lista de itens do relatório */
 .report-list {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
 }
 
 .report-item {
-    padding: 16px 18px;
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
+    padding: 16px;
     border-radius: var(--radius-md);
-}
-
-.report-item-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-bottom: 8px;
-}
-
-.report-item-title-group {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    flex: 1 1 260px;
-    min-width: 0;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    text-align: left;
 }
 
 .report-item h3 {
-    margin: 0;
-    font-size: 1.0625rem;
-    font-weight: 600;
+    margin: 0 0 6px;
+    font-family: var(--font-serif);
+    font-size: 1.08rem;
+    font-weight: 700;
     color: var(--text-primary);
-    overflow-wrap: break-word;
+    word-break: break-word;
 }
 
-.interaction-badge {
-    display: inline-flex;
+.report-item-meta {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    padding: 4px 10px;
-    border-radius: var(--radius-pill);
-    background-color: var(--brand-soft-bg);
-    color: var(--brand-soft-text);
-    border: 1px solid var(--brand-soft-border);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    gap: 6px;
+    margin-bottom: 8px;
 }
 
 .report-item p {
-    margin: 4px 0 0;
+    margin: 4px 0;
     font-size: 0.875rem;
     color: var(--text-secondary);
-    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
     max-width: 68ch;
 }
 
 .report-item-details {
+    font-style: italic;
     color: var(--text-muted);
 }
 
-/* Tags de Status unificadas semanticamente com index.html */
+/* Tags de status semânticas */
 .status-tag {
     display: inline-flex;
     align-items: center;
-    padding: 2px 8px;
-    border-radius: var(--radius-sm);
-    font-size: 0.75rem;
+    padding: 2px 9px;
+    border-radius: var(--radius-pill);
+    font-family: var(--font-sans);
+    font-size: 0.72rem;
     font-weight: 600;
-    line-height: 1.4;
     text-transform: uppercase;
     letter-spacing: 0.03em;
-    border: 1px solid transparent;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-subtle);
+    color: var(--text-secondary);
 }
 
 .status-ativo {
-    color: var(--tag-category-text);
-    background-color: var(--tag-category-bg);
-    border-color: var(--tag-category-border);
+    background-color: var(--bg-success-soft);
+    border-color: var(--border-success);
+    color: var(--success-text);
 }
 
 .status-arquivado {
+    background-color: var(--bg-subtle);
+    border-color: var(--border-strong);
     color: var(--text-secondary);
-    background-color: var(--bg-surface-subtle);
-    border-color: var(--border-default);
 }
 
 .status-respondido {
-    color: var(--sage-soft-text);
-    background-color: var(--sage-soft-bg);
-    border-color: var(--sage-border);
+    background-color: var(--bg-accent-soft);
+    border-color: var(--border-accent);
+    color: var(--accent-text);
+}
+
+.click-stats {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 5px 12px;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+}
+
+.click-stats strong {
+    color: var(--accent-text);
+    font-weight: 700;
 }
 
 .error-message {
-    color: var(--danger-soft-text);
-    font-weight: 600;
+    padding: 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-danger);
+    background-color: var(--bg-danger-soft);
+    color: var(--danger-text);
+    font-size: 0.9rem;
+    font-weight: 500;
     text-align: center;
-    padding: 16px;
-    background-color: var(--danger-soft-bg);
-    border: 1px solid var(--danger-border);
-    border-radius: var(--radius-md);
-    margin: 10px 0;
 }
 
-@media (max-width: 768px) {
-    .report-container,
-    .report-auth-empty {
-        padding: 16px 14px;
-    }
-
+@media (max-width: 640px) {
     .report-item {
-        padding: 14px;
+        padding: 14px 12px;
     }
 
-    .pagination {
-        flex-direction: row;
-        flex-wrap: wrap;
-        gap: 8px;
-    }
-
-    .pagination a.page-link {
-        min-height: 44px;
-        padding: 8px 14px;
+    .filter-chip {
+        min-height: var(--touch-min);
     }
 }

@@ -1,81 +1,67 @@
 // floating-nav.js
-// Gerencia o navegador flutuante (mobile, apenas na visão diária com >= 2 alvos).
+// Responsabilidade: Gerenciar a barra flutuante de atalhos de rolagem
+// na tela inicial quando houver alvos visíveis.
 
 const floatingNav = document.getElementById('floatingNav');
-let scrollRafPending = false;
 
 function getAnchors() {
     return document.querySelectorAll('#prioritySection .target, #dailySection .target');
 }
 
-function getElementDocumentTop(el) {
-    return el.getBoundingClientRect().top + window.scrollY;
-}
-
-function isDailyViewVisible() {
-    const dailyWorkspace = document.getElementById('dailyWorkspace');
-    const dailySection = document.getElementById('dailySection');
-    if (!dailyWorkspace || !dailySection) return false;
-    return !dailyWorkspace.classList.contains('is-hidden') && !dailySection.classList.contains('is-hidden');
+function isDailySectionVisible() {
+    const daily = document.getElementById('dailySection');
+    return Boolean(daily && daily.style.display !== 'none');
 }
 
 function updateArrowButtonsState() {
     const anchors = getAnchors();
-    const upButton = floatingNav?.querySelector('.up-btn');
-    const downButton = floatingNav?.querySelector('.down-btn');
+    const upButton = document.querySelector('.up-btn');
+    const downButton = document.querySelector('.down-btn');
 
     if (anchors.length < 2) {
         upButton?.classList.add('disabled');
         downButton?.classList.add('disabled');
-        upButton?.setAttribute('aria-disabled', 'true');
-        downButton?.setAttribute('aria-disabled', 'true');
         return;
     }
 
-    const anchorPositions = Array.from(anchors).map(getElementDocumentTop);
+    const anchorPositions = Array.from(anchors).map(el => el.offsetTop);
     const firstAnchorPosition = anchorPositions[0];
     const lastAnchorPosition = anchorPositions[anchorPositions.length - 1];
     const currentPosition = window.scrollY;
 
-    if (currentPosition <= firstAnchorPosition - 90) {
+    if (currentPosition <= firstAnchorPosition - 10) {
         upButton?.classList.add('disabled');
-        upButton?.setAttribute('aria-disabled', 'true');
     } else {
         upButton?.classList.remove('disabled');
-        upButton?.removeAttribute('aria-disabled');
     }
 
-    if (currentPosition >= lastAnchorPosition - 90) {
+    if (currentPosition >= lastAnchorPosition - 10) {
         downButton?.classList.add('disabled');
-        downButton?.setAttribute('aria-disabled', 'true');
     } else {
         downButton?.classList.remove('disabled');
-        downButton?.removeAttribute('aria-disabled');
     }
 }
 
 function toggleVisibility(state) {
     if (!floatingNav) return;
 
-    const isMobileViewport = window.innerWidth < 1024;
-    const anchors = getAnchors();
-    const hasEnoughAnchors = anchors.length >= 2;
-    const shouldBeVisibleBasedOnState = Boolean(
-        state?.user &&
-        state?.prayerTargets?.length > 0 &&
-        isMobileViewport &&
-        isDailyViewVisible() &&
-        hasEnoughAnchors
+    const shouldBeVisible = Boolean(
+        state.user &&
+        state.prayerTargets &&
+        state.prayerTargets.length > 0 &&
+        isDailySectionVisible()
     );
 
-    if (!shouldBeVisibleBasedOnState) {
+    if (!shouldBeVisible) {
         floatingNav.classList.add('hidden');
         return;
     }
 
     const buffer = 48;
     const isNearBottom = (window.innerHeight + window.scrollY) >= (document.documentElement.scrollHeight - buffer);
-    if (isNearBottom) {
+    const isScrollable = document.documentElement.scrollHeight > window.innerHeight + 120;
+
+    if (!isScrollable || isNearBottom) {
         floatingNav.classList.add('hidden');
     } else {
         floatingNav.classList.remove('hidden');
@@ -88,15 +74,14 @@ function scrollToNextTarget(direction) {
     const anchors = getAnchors();
     if (anchors.length === 0) return;
 
-    const headerOffset = 80;
-    const anchorPositions = Array.from(anchors).map(el => Math.max(0, getElementDocumentTop(el) - headerOffset));
+    const anchorPositions = Array.from(anchors).map(el => el.offsetTop);
     const currentPosition = window.scrollY;
-    let targetPosition = null;
 
+    let targetPosition = null;
     if (direction === 'down') {
-        targetPosition = anchorPositions.find(pos => pos > currentPosition + 8) ?? null;
+        targetPosition = anchorPositions.find(pos => pos > currentPosition + 4) ?? null;
     } else {
-        const previousAnchor = [...anchorPositions].reverse().find(pos => pos < currentPosition - 8);
+        const previousAnchor = [...anchorPositions].reverse().find(pos => pos < currentPosition - 4);
         if (previousAnchor !== undefined) {
             targetPosition = previousAnchor;
         }
@@ -139,20 +124,11 @@ function setupClickListeners() {
     });
 }
 
-function scheduleToggle(state) {
-    if (scrollRafPending) return;
-    scrollRafPending = true;
-    window.requestAnimationFrame(() => {
-        scrollRafPending = false;
-        toggleVisibility(state);
-    });
-}
-
 export function initializeFloatingNav(state) {
     if (!floatingNav) return;
     setupClickListeners();
-    window.addEventListener('scroll', () => scheduleToggle(state), { passive: true });
-    window.addEventListener('resize', () => scheduleToggle(state), { passive: true });
+    window.addEventListener('scroll', () => toggleVisibility(state), { passive: true });
+    window.addEventListener('resize', () => toggleVisibility(state), { passive: true });
     toggleVisibility(state);
 }
 

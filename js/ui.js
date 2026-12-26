@@ -1,146 +1,185 @@
 // ui.js
-// Camada de visualização: manipulação segura do DOM, SVG lineares, acessibilidade e temas.
+// Responsável por toda a manipulação do DOM e renderização da interface.
+// Inclui escape XSS real, títulos em primeiro lugar, estados acessíveis,
+// diálogos internos (substituindo confirm/prompt nativos) e suporte claro/escuro.
 
-import { formatDateForDisplay, formatDateToISO, timeElapsed, calculateMilestones } from './utils.js';
+import {
+    formatDateForDisplay,
+    formatDateToISO,
+    timeElapsed,
+    calculateMilestones,
+    escapeHTML,
+    formatMultilineHTML
+} from './utils.js';
 import { MILESTONES } from './config.js';
 
-// --- Ícones SVG lineares inline (chrome/UI) ---
-const ICON_STAR = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>';
-const ICON_SUN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line><line x1="4.22" y1="4.22" x2="6.34" y2="6.34"></line><line x1="17.66" y1="17.66" x2="19.78" y2="19.78"></line><line x1="2" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="22" y2="12"></line></svg>';
-const ICON_LINK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>';
-const ICON_TARGET = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle></svg>';
-const ICON_EDIT = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>';
-const ICON_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-const ICON_ALERT = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
-const ICON_SYNC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path><polyline points="21 3 21 8 16 8"></polyline></svg>';
-const ICON_CLOUD = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>';
-const ICON_MOON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
-const ICON_SUN_TOGGLE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line><line x1="4.22" y1="4.22" x2="6.34" y2="6.34"></line><line x1="17.66" y1="17.66" x2="19.78" y2="19.78"></line><line x1="2" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="22" y2="12"></line><line x1="4.22" y1="19.78" x2="6.34" y2="17.66"></line><line x1="17.66" y1="6.34" x2="19.78" y2="4.22"></line></svg>';
-
-const CATEGORIES_LIST = [
-    'Família', 'Pessoal', 'Igreja', 'Trabalho', 'Sonho',
-    'Profético', 'Promessas', 'Esposa', 'Filhas',
-    'Ministério de Intercessão', 'Outros'
-];
-
-// --- Segurança / Escape HTML ---
-export function escapeHtml(value) {
-    if (value === null || value === undefined) return '';
-    return String(value)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
-
-// --- Tema Claro / Escuro ---
-export function getActiveTheme() {
-    const explicit = document.documentElement.getAttribute('data-theme');
-    if (explicit === 'dark' || explicit === 'light') return explicit;
-    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
-export function initThemeToggle(buttonId = 'btnThemeToggle') {
-    const btn = document.getElementById(buttonId);
-    if (!btn) return;
-
-    const renderButton = () => {
-        const isDark = getActiveTheme() === 'dark';
-        btn.innerHTML = isDark ? ICON_SUN_TOGGLE : ICON_MOON;
-        const label = isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro';
-        btn.setAttribute('aria-label', label);
-        btn.setAttribute('title', label);
-    };
-
-    renderButton();
-
-    btn.addEventListener('click', () => {
-        const nextTheme = getActiveTheme() === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', nextTheme);
-        try {
-            localStorage.setItem('prayerDiaryTheme', nextTheme);
-        } catch (e) {
-            // Sem persistência caso o navegador bloqueie storage
-        }
-        renderButton();
-    });
-
-    if (window.matchMedia) {
-        const mq = window.matchMedia('(prefers-color-scheme: dark)');
-        const onChange = () => {
-            if (!document.documentElement.getAttribute('data-theme')) {
-                renderButton();
-            }
-        };
-        if (typeof mq.addEventListener === 'function') {
-            mq.addEventListener('change', onChange);
-        }
-    }
-}
+const EDIT_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>';
 
 // --- Notificações Toast ---
+
+/**
+ * Exibe uma notificação toast no topo da tela (sem colidir com barra flutuante ou teclado).
+ * @param {string} message
+ * @param {'success' | 'error' | 'info'} [type='success']
+ */
 export function showToast(message, type = 'success') {
     const existingToast = document.querySelector('.app-toast');
-    if (existingToast) {
-        existingToast.remove();
-    }
+    if (existingToast) existingToast.remove();
 
+    const safeType = ['success', 'error', 'info'].includes(type) ? type : 'info';
     const toast = document.createElement('div');
-    toast.className = `app-toast toast--${type}`;
-    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
-    toast.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
+    toast.className = `app-toast toast--${safeType}`;
+    toast.setAttribute('role', safeType === 'error' ? 'alert' : 'status');
+    toast.setAttribute('aria-live', safeType === 'error' ? 'assertive' : 'polite');
 
     const textSpan = document.createElement('span');
-    textSpan.textContent = message;
+    textSpan.textContent = String(message ?? '');
     toast.appendChild(textSpan);
 
-    if (type === 'error') {
-        const closeButton = document.createElement('button');
-        closeButton.type = 'button';
-        closeButton.className = 'toast-close-btn';
-        closeButton.setAttribute('aria-label', 'Fechar notificação');
-        closeButton.textContent = '×';
-        closeButton.onclick = () => {
-            toast.classList.remove('is-visible');
-            setTimeout(() => toast.remove(), 300);
-        };
-        toast.appendChild(closeButton);
-    }
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'toast-close-btn';
+    closeButton.textContent = '×';
+    closeButton.setAttribute('aria-label', 'Fechar aviso');
+    closeButton.onclick = () => {
+        toast.classList.remove('is-visible');
+        setTimeout(() => toast.remove(), 220);
+    };
+    toast.appendChild(closeButton);
 
     document.body.appendChild(toast);
-    setTimeout(() => toast.classList.add('is-visible'), 10);
+    requestAnimationFrame(() => toast.classList.add('is-visible'));
 
-    if (type !== 'error') {
+    if (safeType !== 'error') {
         setTimeout(() => {
             toast.classList.remove('is-visible');
             setTimeout(() => {
-                if (document.body.contains(toast)) {
-                    document.body.removeChild(toast);
-                }
-            }, 300);
+                if (document.body.contains(toast)) toast.remove();
+            }, 240);
         }, 3500);
     }
+}
+
+// --- Diálogos Internos Acessíveis (substituem confirm() e prompt() nativos) ---
+
+function openAppDialog({ title, message, showInput = false, defaultValue = '', confirmText = 'Confirmar', cancelText = 'Cancelar', placeholder = '' }) {
+    const modal = document.getElementById('appDialogModal');
+    const titleEl = document.getElementById('appDialogTitle');
+    const messageEl = document.getElementById('appDialogMessage');
+    const inputWrap = document.getElementById('appDialogInputWrap');
+    const inputEl = document.getElementById('appDialogInput');
+    const confirmBtn = document.getElementById('appDialogConfirm');
+    const cancelBtn = document.getElementById('appDialogCancel');
+
+    if (!modal || !titleEl || !messageEl || !confirmBtn || !cancelBtn) {
+        if (showInput) {
+            return Promise.resolve(window.prompt(message, defaultValue));
+        }
+        return Promise.resolve(window.confirm(message));
+    }
+
+    const previousFocus = document.activeElement;
+    titleEl.textContent = title || 'Confirmar ação';
+    messageEl.textContent = message || '';
+    confirmBtn.textContent = confirmText;
+    cancelBtn.textContent = cancelText;
+
+    if (inputWrap && inputEl) {
+        inputWrap.style.display = showInput ? 'block' : 'none';
+        inputEl.value = showInput ? (defaultValue ?? '') : '';
+        inputEl.placeholder = placeholder || '';
+    }
+
+    modal.style.display = 'flex';
+
+    return new Promise((resolve) => {
+        const cleanup = () => {
+            modal.style.display = 'none';
+            confirmBtn.removeEventListener('click', onConfirm);
+            cancelBtn.removeEventListener('click', onCancel);
+            modal.removeEventListener('click', onBackdrop);
+            document.removeEventListener('keydown', onKeydown);
+            if (previousFocus && typeof previousFocus.focus === 'function') {
+                previousFocus.focus();
+            }
+        };
+
+        const onConfirm = () => {
+            const result = showInput ? (inputEl ? inputEl.value : '') : true;
+            cleanup();
+            resolve(result);
+        };
+
+        const onCancel = () => {
+            cleanup();
+            resolve(showInput ? null : false);
+        };
+
+        const onBackdrop = (event) => {
+            if (event.target === modal) onCancel();
+        };
+
+        const onKeydown = (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                onCancel();
+            } else if (event.key === 'Enter' && showInput && event.target === inputEl) {
+                event.preventDefault();
+                onConfirm();
+            }
+        };
+
+        confirmBtn.addEventListener('click', onConfirm);
+        cancelBtn.addEventListener('click', onCancel);
+        modal.addEventListener('click', onBackdrop);
+        document.addEventListener('keydown', onKeydown);
+
+        requestAnimationFrame(() => {
+            if (showInput && inputEl) {
+                inputEl.focus();
+                inputEl.select();
+            } else {
+                confirmBtn.focus();
+            }
+        });
+    });
+}
+
+export function showConfirmDialog(message, options = {}) {
+    return openAppDialog({
+        title: options.title || 'Confirmar ação',
+        message,
+        showInput: false,
+        confirmText: options.confirmText || 'Confirmar',
+        cancelText: options.cancelText || 'Cancelar'
+    });
+}
+
+export function showPromptDialog(message, defaultValue = '', options = {}) {
+    return openAppDialog({
+        title: options.title || 'Informar texto',
+        message,
+        showInput: true,
+        defaultValue,
+        placeholder: options.placeholder || '',
+        confirmText: options.confirmText || 'Salvar',
+        cancelText: options.cancelText || 'Cancelar'
+    });
 }
 
 function isDateExpired(date) {
     if (!date || !(date instanceof Date) || isNaN(date.getTime())) return false;
     const now = new Date();
-    const todayLocalStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const deadlineLocal = new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
-    return deadlineLocal.getTime() < todayLocalStart.getTime();
+    const todayUTCStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    return date.getTime() < todayUTCStart.getTime();
 }
 
-export function formatOldObservationsLabel(count) {
-    return count === 1
-        ? 'Ver mais 1 observação antiga'
-        : `Ver mais ${count} observações antigas`;
-}
+// --- Observações e Sub-alvos ---
 
-// --- Observações & Sub-alvos ---
-function createObservationsHTML(observations, parentTargetId, dailyTargetsData = {}, isEditingEnabled = false, isReadOnly = false) {
+function createObservationsHTML(observations, parentTargetId, dailyTargetsData = {}, isEditingEnabled = false) {
     if (!Array.isArray(observations) || observations.length === 0) return '';
 
+    const safeParentId = escapeHTML(parentTargetId);
     const alwaysVisibleItems = observations.filter(obs => obs.isSubTarget);
     const collapsibleItems = observations
         .filter(obs => !obs.isSubTarget)
@@ -153,43 +192,32 @@ function createObservationsHTML(observations, parentTargetId, dailyTargetsData =
 
     const renderObservation = (obs) => {
         const originalIndex = observations.indexOf(obs);
-        const safeText = escapeHtml(obs.text || '');
+        const safeText = formatMultilineHTML(obs.text || '');
 
         if (obs.isSubTarget) {
             const isResolved = obs.subTargetStatus === 'resolved';
             const subTargetId = `${parentTargetId}_${originalIndex}`;
-            const hasBeenPrayedToday = (dailyTargetsData?.completed || []).some(t => t.targetId === subTargetId);
-            const prayButtonText = hasBeenPrayedToday ? '✓ Orado!' : 'Orei!';
+            const hasBeenPrayedToday = (dailyTargetsData.completed || []).some(t => t.targetId === subTargetId);
+            const prayButtonText = hasBeenPrayedToday ? 'Orado ✓' : 'Orei!';
             const prayButtonClass = `btn pray-button ${hasBeenPrayedToday ? 'prayed' : ''}`;
             const prayButtonDisabled = hasBeenPrayedToday ? 'disabled' : '';
-            const safeSubTitle = escapeHtml(obs.subTargetTitle || '');
-
-            const subTargetPrayButton = (!isResolved && !isReadOnly)
-                ? `<button type="button" class="${prayButtonClass}" data-action="pray-sub-target" data-id="${escapeHtml(parentTargetId)}" data-obs-index="${originalIndex}" ${prayButtonDisabled}>${prayButtonText}</button>`
-                : '';
-
+            const subTargetPrayButton = `<button type="button" class="${prayButtonClass}" data-action="pray-sub-target" data-id="${safeParentId}" data-obs-index="${originalIndex}" ${prayButtonDisabled}>${prayButtonText}</button>`;
             const hasSubObservations = Array.isArray(obs.subObservations) && obs.subObservations.length > 0;
             const demoteButtonDisabled = hasSubObservations ? 'disabled' : '';
             const demoteButtonTitle = hasSubObservations
                 ? 'Não é possível reverter um sub-alvo que já possui observações.'
                 : 'Reverter para observação comum';
 
-            let subTargetActions = '';
-            if (isResolved) {
-                subTargetActions = '<span class="resolved-tag">Respondido</span>';
-            } else if (!isReadOnly) {
-                subTargetActions = `
-                    <button type="button" class="btn-small" data-action="add-sub-observation" data-id="${escapeHtml(parentTargetId)}" data-obs-index="${originalIndex}">+ Observação</button>
-                    <button type="button" class="btn-small resolve" data-action="resolve-sub-target" data-id="${escapeHtml(parentTargetId)}" data-obs-index="${originalIndex}">Marcar Respondido</button>
-                    <button type="button" class="btn-small demote" data-action="demote-sub-target" data-id="${escapeHtml(parentTargetId)}" data-obs-index="${originalIndex}" ${demoteButtonDisabled} title="${escapeHtml(demoteButtonTitle)}">Reverter</button>
-                `;
-            }
+            const subTargetActions = !isResolved
+                ? `<button type="button" class="btn-small" data-action="add-sub-observation" data-id="${safeParentId}" data-obs-index="${originalIndex}">+ Observação</button>
+                   <button type="button" class="btn-small resolve" data-action="resolve-sub-target" data-id="${safeParentId}" data-obs-index="${originalIndex}">Respondido</button>`
+                : '<span class="resolved-tag">Respondido</span>';
 
-            const editTitleBtn = (isEditingEnabled && !isReadOnly)
-                ? ` <button type="button" class="edit-icon" data-action="edit-sub-target-title" data-id="${escapeHtml(parentTargetId)}" data-obs-index="${originalIndex}" aria-label="Editar título do sub-alvo" title="Editar título do sub-alvo">${ICON_EDIT}</button>`
+            const editTitleIcon = isEditingEnabled
+                ? `<button type="button" class="edit-icon" data-action="edit-sub-target-title" data-id="${safeParentId}" data-obs-index="${originalIndex}" aria-label="Editar título do sub-alvo" title="Editar título">${EDIT_SVG}</button>`
                 : '';
-            const editDetailsBtn = (isEditingEnabled && !isReadOnly)
-                ? ` <button type="button" class="edit-icon" data-action="edit-sub-target-details" data-id="${escapeHtml(parentTargetId)}" data-obs-index="${originalIndex}" aria-label="Editar detalhe do sub-alvo" title="Editar detalhe do sub-alvo">${ICON_EDIT}</button>`
+            const editDetailsIcon = isEditingEnabled
+                ? `<button type="button" class="edit-icon" data-action="edit-sub-target-details" data-id="${safeParentId}" data-obs-index="${originalIndex}" aria-label="Editar detalhes do sub-alvo" title="Editar detalhes">${EDIT_SVG}</button>`
                 : '';
 
             let subObservationsHTML = '';
@@ -198,13 +226,13 @@ function createObservationsHTML(observations, parentTargetId, dailyTargetsData =
                 const sortedSubObs = [...obs.subObservations].sort((a, b) => (b.date?.getTime() || 0) - (a.date?.getTime() || 0));
                 sortedSubObs.forEach(subObs => {
                     const originalSubObsIndex = obs.subObservations.indexOf(subObs);
-                    const safeSubText = escapeHtml(subObs.text || '');
-                    const editSubObsBtn = (isEditingEnabled && !isReadOnly)
-                        ? ` <button type="button" class="edit-icon" data-action="edit-sub-observation" data-id="${escapeHtml(parentTargetId)}" data-obs-index="${originalIndex}" data-sub-obs-index="${originalSubObsIndex}" aria-label="Editar observação do sub-alvo" title="Editar">${ICON_EDIT}</button>`
+                    const safeSubText = formatMultilineHTML(subObs.text || '');
+                    const editSubObsIcon = isEditingEnabled
+                        ? `<button type="button" class="edit-icon" data-action="edit-sub-observation" data-id="${safeParentId}" data-obs-index="${originalIndex}" data-sub-obs-index="${originalSubObsIndex}" aria-label="Editar sub-observação" title="Editar">${EDIT_SVG}</button>`
                         : '';
                     subObservationsHTML += `
                         <div class="sub-observation-item">
-                            <strong>${formatDateForDisplay(subObs.date)}:</strong> ${safeSubText}${editSubObsBtn}
+                            <strong>${formatDateForDisplay(subObs.date)}:</strong> ${safeSubText}${editSubObsIcon}
                         </div>`;
                 });
                 subObservationsHTML += '</div>';
@@ -213,58 +241,52 @@ function createObservationsHTML(observations, parentTargetId, dailyTargetsData =
             return `
                 <div class="observation-item sub-target ${isResolved ? 'resolved' : ''}">
                     <div class="sub-target-header">
-                        <span class="sub-target-title">${ICON_TARGET}<span>${safeSubTitle}</span>${editTitleBtn}</span>
-                        <div class="observation-actions">${subTargetActions}</div>
+                        <span class="sub-target-title">${escapeHTML(obs.subTargetTitle || 'Sub-alvo')}${editTitleIcon}</span>
+                        <div class="observation-actions">
+                            ${subTargetActions}
+                            <button type="button" class="btn-small demote" data-action="demote-sub-target" data-id="${safeParentId}" data-obs-index="${originalIndex}" ${demoteButtonDisabled} title="${demoteButtonTitle}">Reverter</button>
+                        </div>
                     </div>
-                    <p>${safeText}${editDetailsBtn} <span class="creation-date-tag">(${formatDateForDisplay(obs.date)})</span></p>
-                    ${subTargetPrayButton ? `<div class="target-main-action">${subTargetPrayButton}</div>` : ''}
+                    <p><em>${safeText}</em>${editDetailsIcon} <span class="target-sub-meta">(Origem: ${formatDateForDisplay(obs.date)})</span></p>
+                    ${!isResolved ? `<div class="target-main-action">${subTargetPrayButton}</div>` : ''}
                     ${subObservationsHTML}
                 </div>`;
         }
 
-        const editBtn = isEditingEnabled
-            ? ` <button type="button" class="edit-icon" data-action="edit-observation" data-id="${escapeHtml(parentTargetId)}" data-obs-index="${originalIndex}" aria-label="Editar observação" title="Editar observação">${ICON_EDIT}</button>`
-            : '';
-        const promoteAction = !isReadOnly
-            ? `<div class="observation-actions">
-                <button type="button" class="btn-small promote" data-action="promote-observation" data-id="${escapeHtml(parentTargetId)}" data-obs-index="${originalIndex}">Promover a Sub-Alvo</button>
-               </div>`
+        const editIcon = isEditingEnabled
+            ? `<button type="button" class="edit-icon" data-action="edit-observation" data-id="${safeParentId}" data-obs-index="${originalIndex}" aria-label="Editar observação" title="Editar observação">${EDIT_SVG}</button>`
             : '';
 
         return `
             <div class="observation-item">
-                <p><strong>${formatDateForDisplay(obs.date)}</strong> — ${safeText}${editBtn}</p>
-                ${promoteAction}
+                <p><strong>${formatDateForDisplay(obs.date)}:</strong> ${safeText}${editIcon}</p>
+                <div class="observation-actions">
+                    <button type="button" class="btn-small promote" data-action="promote-observation" data-id="${safeParentId}" data-obs-index="${originalIndex}">Promover a sub-alvo</button>
+                </div>
             </div>`;
     };
 
-    [...alwaysVisibleItems, ...recentVisibleItems].forEach(obs => {
-        html += renderObservation(obs);
-    });
+    [...alwaysVisibleItems, ...recentVisibleItems].forEach(obs => { html += renderObservation(obs); });
 
     if (olderHiddenItems.length > 0) {
-        html += `<div class="hidden-observations" data-count="${olderHiddenItems.length}"><div class="hidden-observations-inner">`;
-        olderHiddenItems.forEach(obs => {
-            html += renderObservation(obs);
-        });
-        html += '</div></div>';
-        html += `<button type="button" class="toggle-observations-btn" data-action="toggle-observations" data-id="${escapeHtml(parentTargetId)}" aria-expanded="false">${formatOldObservationsLabel(olderHiddenItems.length)}</button>`;
+        html += '<div class="hidden-observations">';
+        olderHiddenItems.forEach(obs => { html += renderObservation(obs); });
+        html += '</div>';
+        html += `<button type="button" class="toggle-observations-btn" data-action="toggle-observations" data-id="${safeParentId}">Ver mais ${olderHiddenItems.length} antigas</button>`;
     }
 
-    return html + '</div>';
+    return `${html}</div>`;
 }
 
-// --- Template Engine de Alvos ---
+// --- Template de Cartão de Alvo (TÍTULO PRIMEIRO, METADADOS ABAIXO) ---
+
 function createTargetHTML(target, config = {}, dailyTargetsData = {}) {
     const isEditingEnabled = config.isEditingEnabled === true;
-    const isReadOnly = config.isReadOnly === true;
-    const safeId = escapeHtml(target.id);
-    const safeTitle = escapeHtml(target.title || 'Sem Título');
-    const safeCategory = escapeHtml(target.category || '');
-    const safeDetails = escapeHtml(target.details || '');
+    const safeId = escapeHTML(target.id);
+    const safeTitle = escapeHTML(target.title || 'Sem título');
 
     let driveStatusHTML = '';
-    if (config.showDriveStatus && target.driveStatus) {
+    if (config.showDriveStatus) {
         let icon = '';
         let title = '';
         let statusClass = '';
@@ -273,97 +295,86 @@ function createTargetHTML(target, config = {}, dailyTargetsData = {}) {
 
         switch (target.driveStatus) {
             case 'syncing':
-                icon = ICON_SYNC;
+                icon = '↻';
                 title = 'Sincronizando com o Google Drive...';
                 statusClass = 'syncing';
                 break;
             case 'error':
-                icon = ICON_ALERT;
-                title = target.driveErrorMessage ? `Falha no backup: ${escapeHtml(target.driveErrorMessage)}` : 'Falha no backup do Drive.';
+                icon = '!';
+                title = 'Falha no backup com o Drive.';
                 statusClass = 'error';
                 break;
             case 'synced':
-                icon = ICON_CHECK;
-                title = 'Backup sincronizado no Google Drive. Clique para abrir.';
+                icon = '✓';
+                title = 'Backup sincronizado no Google Drive. Abrir documento.';
                 statusClass = 'synced';
                 if (target.googleDocId) {
                     tagName = 'a';
-                    actionAttribute = `href="https://docs.google.com/document/d/${encodeURIComponent(target.googleDocId)}" target="_blank" rel="noopener noreferrer"`;
+                    const safeDocId = encodeURIComponent(String(target.googleDocId));
+                    actionAttribute = `href="https://docs.google.com/document/d/${safeDocId}" target="_blank" rel="noopener noreferrer"`;
                 }
                 break;
             case 'pending':
-                icon = ICON_CLOUD;
-                title = 'Sincronização pendente com o Drive.';
+            default:
+                icon = '·';
+                title = 'Backup pendente no Drive.';
                 statusClass = 'pending';
                 break;
         }
 
         if (statusClass) {
-            driveStatusHTML = `<${tagName} ${actionAttribute} class="drive-status-icon ${statusClass}" title="${title}" aria-label="${title}">${icon}</${tagName}>`;
+            driveStatusHTML = `<${tagName} ${actionAttribute} class="drive-status-icon ${statusClass}" title="${escapeHTML(title)}" aria-label="${escapeHTML(title)}">${icon}</${tagName}>`;
         }
     }
 
-    const kindIconHTML = config.isPriorityPanel
-        ? `<span class="target-kind-icon" title="Alvo prioritário">${ICON_STAR}</span>`
-        : (config.isDailyCard ? `<span class="target-kind-icon" title="Alvo do dia">${ICON_SUN}</span>` : '');
+    const editTitleIcon = isEditingEnabled
+        ? `<button type="button" class="edit-icon" data-action="edit-title" data-id="${safeId}" aria-label="Editar título" title="Editar título">${EDIT_SVG}</button>`
+        : '';
+    const editDetailsIcon = isEditingEnabled
+        ? `<button type="button" class="edit-icon" data-action="edit-details" data-id="${safeId}" aria-label="Editar detalhes" title="Editar detalhes">${EDIT_SVG}</button>`
+        : '';
 
     const hasSubTargets = Array.isArray(target.observations) && target.observations.some(obs => obs.isSubTarget);
-    const subTargetIndicatorIcon = hasSubTargets
-        ? `<span class="sub-target-indicator" title="Este alvo contém sub-alvos" aria-label="Contém sub-alvos">${ICON_LINK}</span>`
-        : '';
-
-    const categoryTag = config.showCategory && target.category
-        ? `<span class="category-tag">${safeCategory}</span>`
-        : '';
-
-    let deadlineTag = '';
+    const metaParts = [];
+    if (config.showCategory && target.category) {
+        metaParts.push(`<span class="category-tag">${escapeHTML(target.category)}</span>`);
+    }
+    if (config.showCreationDate) {
+        metaParts.push(`<span class="creation-date-tag">Criado em ${formatDateForDisplay(target.date)}</span>`);
+    }
     if (config.showDeadline && target.hasDeadline && target.deadlineDate) {
-        const expired = isDateExpired(target.deadlineDate);
-        const deadlineLabel = expired ? 'Vencido em' : 'Até';
-        deadlineTag = `<span class="deadline-tag ${expired ? 'expired' : ''}">${deadlineLabel} ${formatDateForDisplay(target.deadlineDate)}</span>`;
+        const expiredClass = isDateExpired(target.deadlineDate) ? 'expired' : '';
+        metaParts.push(`<span class="deadline-tag ${expiredClass}">Prazo: ${formatDateForDisplay(target.deadlineDate)}</span>`);
+    }
+    if (config.showResolvedDate && target.resolved && target.resolutionDate) {
+        metaParts.push(`<span class="resolved-tag">Respondido em ${formatDateForDisplay(target.resolutionDate)}</span>`);
+    }
+    if (hasSubTargets) {
+        metaParts.push('<span class="sub-target-indicator" title="Este alvo contém sub-alvos">Com sub-alvos</span>');
     }
 
-    const resolvedTag = config.showResolvedDate && target.resolved && target.resolutionDate
-        ? `<span class="resolved-tag">Respondido em ${formatDateForDisplay(target.resolutionDate)}</span>`
-        : '';
-
-    const creationTag = config.showCreationDate
-        ? `<span class="creation-date-tag">Desde ${formatDateForDisplay(target.date)}</span>`
-        : '';
-
-    const metaParts = [kindIconHTML, subTargetIndicatorIcon, categoryTag, deadlineTag, resolvedTag, creationTag, driveStatusHTML].filter(Boolean);
     const metaHTML = metaParts.length > 0 ? `<div class="target-meta">${metaParts.join('')}</div>` : '';
-
-    const editTitleBtn = isEditingEnabled
-        ? `<button type="button" class="edit-icon" data-action="edit-title" data-id="${safeId}" aria-label="Editar título" title="Editar título">${ICON_EDIT}</button>`
+    const detailsText = target.details ? formatMultilineHTML(target.details) : 'Sem detalhes.';
+    const detailsPara = config.showDetails
+        ? `<p class="target-details">${detailsText}${editDetailsIcon}</p>`
         : '';
-
-    const editDetailsBtn = isEditingEnabled
-        ? ` <button type="button" class="edit-icon" data-action="edit-details" data-id="${safeId}" aria-label="Editar detalhes" title="Editar detalhes">${ICON_EDIT}</button>`
-        : '';
-
-    const detailsPara = (config.showDetails && target.details)
-        ? `<p class="target-details">${safeDetails}${editDetailsBtn}</p>`
-        : (config.showDetails && isEditingEnabled ? `<p class="target-details"><span class="creation-date-tag">Sem detalhes</span>${editDetailsBtn}</p>` : '');
-
     const elapsedTimePara = config.showElapsedTime
-        ? `<p class="target-info-line"><strong>Tempo decorrido:</strong> ${timeElapsed(target.date)}</p>`
+        ? `<p class="target-sub-meta"><strong>Tempo decorrido:</strong> ${timeElapsed(target.date)}</p>`
         : '';
     const archivedDatePara = config.showArchivedDate && target.archivedDate
-        ? `<p class="target-info-line"><strong>Arquivado em:</strong> ${formatDateForDisplay(target.archivedDate)}</p>`
+        ? `<p class="target-sub-meta"><strong>Arquivado em:</strong> ${formatDateForDisplay(target.archivedDate)}</p>`
         : '';
     const timeToResolutionPara = config.showTimeToResolution && target.date && target.resolutionDate
-        ? `<p class="target-info-line"><strong>Tempo até resposta:</strong> ${timeElapsed(target.date, target.resolutionDate)}</p>`
+        ? `<p class="target-sub-meta"><strong>Tempo até resposta:</strong> ${timeElapsed(target.date, target.resolutionDate)}</p>`
         : '';
 
     let mainActionHTML = '';
     if (config.showPrayButton) {
-        const hasBeenPrayedToday = (dailyTargetsData?.completed || []).some(t => t.id === target.id);
-        const prayButtonText = hasBeenPrayedToday ? '✓ Orado!' : 'Orei!';
+        const hasBeenPrayedToday = (dailyTargetsData.completed || []).some(t => t.id === target.id);
+        const prayButtonText = hasBeenPrayedToday ? 'Orado ✓' : 'Orei!';
         const prayButtonClass = `btn pray-button ${hasBeenPrayedToday ? 'prayed' : ''}`;
         const prayButtonDisabled = hasBeenPrayedToday ? 'disabled' : '';
         const prayAction = config.isPriorityPanel ? 'pray-priority' : 'pray';
-
         mainActionHTML = `
             <div class="target-main-action">
                 <button type="button" class="${prayButtonClass}" data-action="${prayAction}" data-id="${safeId}" ${prayButtonDisabled}>${prayButtonText}</button>
@@ -374,68 +385,38 @@ function createTargetHTML(target, config = {}, dailyTargetsData = {}) {
     let actionsHTML = '';
     if (config.showActions) {
         const priorityButtonClass = `btn toggle-priority ${target.isPriority ? 'is-priority' : ''}`;
-        const priorityButtonText = target.isPriority ? 'Remover Prioridade' : 'Marcar Prioridade';
+        const priorityButtonText = target.isPriority ? 'Remover prioridade' : 'Priorizar';
+        const buttons = [];
 
-        const resolveButton = config.showResolveButton
-            ? `<button type="button" class="btn resolved" data-action="resolve" data-id="${safeId}">Respondido</button>` : '';
-        const addObservationButton = config.showAddObservationButton
-            ? `<button type="button" class="btn add-observation" data-action="toggle-observation" data-id="${safeId}">+ Observação</button>` : '';
-        const togglePriorityButton = config.showTogglePriorityButton
-            ? `<button type="button" class="${priorityButtonClass}" data-action="toggle-priority" data-id="${safeId}">${priorityButtonText}</button>` : '';
-        const deleteButton = config.showDeleteButton
-            ? `<button type="button" class="btn delete" data-action="delete-archived" data-id="${safeId}">Excluir</button>` : '';
+        if (config.showResolveButton) buttons.push(`<button type="button" class="btn resolved" data-action="resolve" data-id="${safeId}">Respondido</button>`);
+        if (config.showAddObservationButton) buttons.push(`<button type="button" class="btn add-observation" data-action="toggle-observation" data-id="${safeId}">Observação</button>`);
+        if (config.showTogglePriorityButton) buttons.push(`<button type="button" class="${priorityButtonClass}" data-action="toggle-priority" data-id="${safeId}">${priorityButtonText}</button>`);
+        if (config.showEditCategoryButton) buttons.push(`<button type="button" class="btn edit-category" data-action="edit-category" data-id="${safeId}">Categoria</button>`);
+        if (config.showEditDeadlineButton) buttons.push(`<button type="button" class="btn edit-deadline" data-action="edit-deadline" data-id="${safeId}">Prazo</button>`);
+        if (config.showDownloadButton) buttons.push(`<button type="button" class="btn download" data-action="download-target-pdf" data-id="${safeId}">Baixar PDF</button>`);
+        if (config.showArchiveButton) buttons.push(`<button type="button" class="btn archive" data-action="archive" data-id="${safeId}">Arquivar</button>`);
+        if (config.showDeleteButton) buttons.push(`<button type="button" class="btn delete" data-action="delete-archived" data-id="${safeId}">Excluir</button>`);
 
-        const editDeadlineButton = config.showEditDeadlineButton
-            ? `<button type="button" class="btn edit-deadline" data-action="edit-deadline" data-id="${safeId}">Editar Prazo</button>` : '';
-        const editCategoryButton = config.showEditCategoryButton
-            ? `<button type="button" class="btn edit-category" data-action="edit-category" data-id="${safeId}">Editar Categoria</button>` : '';
-        const archiveButton = config.showArchiveButton
-            ? `<button type="button" class="btn archive" data-action="archive" data-id="${safeId}">Arquivar</button>` : '';
-        const downloadButton = config.showDownloadButton
-            ? `<button type="button" class="btn download" data-action="download-target-pdf" data-id="${safeId}">Exportar PDF</button>` : '';
-
-        if (config.useMoreMenu && (editDeadlineButton || editCategoryButton || archiveButton || downloadButton)) {
-            actionsHTML = `
-                <div class="target-actions">
-                    ${resolveButton}
-                    ${addObservationButton}
-                    ${togglePriorityButton}
-                    <details class="card-more-actions">
-                        <summary class="btn secondary-outline-btn">Mais opções ▾</summary>
-                        <div class="card-more-dropdown">
-                            ${editDeadlineButton}
-                            ${editCategoryButton}
-                            ${archiveButton}
-                            ${downloadButton}
-                        </div>
-                    </details>
-                </div>`;
-        } else {
-            actionsHTML = `
-                <div class="target-actions">
-                    ${resolveButton}
-                    ${addObservationButton}
-                    ${togglePriorityButton}
-                    ${editDeadlineButton}
-                    ${editCategoryButton}
-                    ${archiveButton}
-                    ${downloadButton}
-                    ${deleteButton}
-                </div>`;
+        if (buttons.length > 0) {
+            actionsHTML = `<div class="target-actions">${buttons.join('')}</div>`;
         }
     }
 
     const observationsHTML = config.showObservations
-        ? createObservationsHTML(target.observations, target.id, dailyTargetsData, isEditingEnabled, isReadOnly)
+        ? createObservationsHTML(target.observations, target.id, dailyTargetsData, isEditingEnabled)
         : '';
 
     const formsHTML = config.showForms
-        ? `<div class="add-observation-form" style="display:none;"></div><div class="edit-category-form" style="display:none;"></div>`
+        ? `<div class="add-observation-form" style="display:none;"></div>
+           <div class="edit-category-form" style="display:none;"></div>`
         : '';
 
     return `
+        <div class="target-header">
+            <h3 class="target-title">${safeTitle}${editTitleIcon}</h3>
+            ${driveStatusHTML}
+        </div>
         ${metaHTML}
-        <h3 class="target-title"><span class="target-title-text">${safeTitle}</span>${editTitleBtn}</h3>
         ${detailsPara}
         ${mainActionHTML}
         ${elapsedTimePara}
@@ -449,48 +430,57 @@ function createTargetHTML(target, config = {}, dailyTargetsData = {}) {
 }
 
 // --- Renderização de Listas ---
+
 export function renderPriorityTargets(allActiveTargets, dailyTargetsData) {
     const container = document.getElementById('priorityTargetsList');
     const section = document.getElementById('prioritySection');
     if (!container || !section) return;
 
     const priorityTargets = allActiveTargets.filter(target => target.isPriority);
+
     if (priorityTargets.length === 0) {
-        container.innerHTML = '<p class="empty-message">Nenhum alvo prioritário definido.</p>';
+        section.style.display = 'none';
+        container.innerHTML = '';
         return;
     }
 
+    const dailySection = document.getElementById('dailySection');
+    if (dailySection && dailySection.style.display !== 'none') {
+        section.style.display = 'block';
+    }
     container.innerHTML = '';
+
     const config = {
         showCreationDate: true, showCategory: true, showDeadline: true, showDetails: true,
         showObservations: true, showActions: false, showPrayButton: true,
-        isPriorityPanel: true, showForms: false, isEditingEnabled: false,
+        isPriorityPanel: true, showForms: true, isEditingEnabled: false,
         showDriveStatus: true
     };
 
     priorityTargets.forEach(target => {
-        const div = document.createElement('div');
+        const div = document.createElement('article');
         const isCompleted = dailyTargetsData?.completed?.some(t => t.id === target.id);
         div.dataset.targetId = target.id;
 
         if (isCompleted) {
-            div.className = 'target priority-target-item completed-target fade-in-item';
-            div.innerHTML = `<h3>${ICON_CHECK} <span>${escapeHtml(target.title || 'Alvo concluído')}</span></h3>`;
+            div.className = 'target priority-target-item completed-target';
+            div.innerHTML = `<h3>${escapeHTML(target.title || 'Alvo concluído')}</h3><span class="completed-status-label">Orado ✓</span>`;
         } else {
-            div.className = 'target priority-target-item fade-in-item';
+            div.className = 'target priority-target-item';
             div.innerHTML = createTargetHTML(target, config, dailyTargetsData);
         }
+
         container.appendChild(div);
     });
 }
 
-export function renderTargets(targets, total, page, perPage, dailyTargetsData = {}) {
+export function renderTargets(targets, total, page, perPage, dailyTargetsData) {
     const container = document.getElementById('targetList');
     if (!container) return;
     container.innerHTML = '';
 
     if (targets.length === 0) {
-        container.innerHTML = '<p class="empty-message">Nenhum alvo de oração encontrado com os filtros atuais.</p>';
+        container.innerHTML = '<p class="empty-message">Nenhum alvo ativo encontrado com os filtros atuais.</p>';
     } else {
         const config = {
             showCreationDate: true, showCategory: true, showDeadline: true, showDetails: true,
@@ -498,11 +488,11 @@ export function renderTargets(targets, total, page, perPage, dailyTargetsData = 
             showResolveButton: true, showArchiveButton: true, showTogglePriorityButton: true,
             showAddObservationButton: true, showEditDeadlineButton: true, showEditCategoryButton: true,
             showDownloadButton: true, showForms: true, showPrayButton: false, isEditingEnabled: true,
-            showDriveStatus: true, useMoreMenu: true
+            showDriveStatus: true
         };
         targets.forEach(target => {
-            const div = document.createElement('div');
-            div.className = 'target fade-in-item';
+            const div = document.createElement('article');
+            div.className = 'target';
             div.dataset.targetId = target.id;
             div.innerHTML = createTargetHTML(target, config, dailyTargetsData);
             container.appendChild(div);
@@ -511,7 +501,7 @@ export function renderTargets(targets, total, page, perPage, dailyTargetsData = 
     renderPagination('mainPanel', page, total, perPage);
 }
 
-export function renderArchivedTargets(targets, total, page, perPage, dailyTargetsData = {}) {
+export function renderArchivedTargets(targets, total, page, perPage, dailyTargetsData) {
     const container = document.getElementById('archivedList');
     if (!container) return;
     container.innerHTML = '';
@@ -519,17 +509,18 @@ export function renderArchivedTargets(targets, total, page, perPage, dailyTarget
     if (targets.length === 0) {
         container.innerHTML = '<p class="empty-message">Nenhum alvo arquivado encontrado.</p>';
     } else {
-        const config = {
-            showCreationDate: true, showCategory: true, showResolvedDate: true,
-            showDetails: true, showArchivedDate: true, showObservations: true,
-            showActions: true, showDeleteButton: true,
-            showDownloadButton: true, showForms: true, isEditingEnabled: true,
-            showDriveStatus: true, isReadOnly: true
-        };
         targets.forEach(target => {
-            const div = document.createElement('div');
-            div.className = `target archived fade-in-item ${target.resolved ? 'resolved' : ''}`;
+            const div = document.createElement('article');
+            div.className = `target archived ${target.resolved ? 'resolved' : ''}`;
             div.dataset.targetId = target.id;
+
+            const config = {
+                showCreationDate: true, showCategory: true, showResolvedDate: true,
+                showDetails: true, showArchivedDate: true, showObservations: true,
+                showActions: true, showDeleteButton: true,
+                showDownloadButton: true, showForms: true, isEditingEnabled: true,
+                showDriveStatus: true
+            };
             div.innerHTML = createTargetHTML(target, config, dailyTargetsData);
             container.appendChild(div);
         });
@@ -537,7 +528,7 @@ export function renderArchivedTargets(targets, total, page, perPage, dailyTarget
     renderPagination('archivedPanel', page, total, perPage);
 }
 
-export function renderResolvedTargets(targets, total, page, perPage, dailyTargetsData = {}) {
+export function renderResolvedTargets(targets, total, page, perPage) {
     const container = document.getElementById('resolvedList');
     if (!container) return;
     container.innerHTML = '';
@@ -546,36 +537,27 @@ export function renderResolvedTargets(targets, total, page, perPage, dailyTarget
         container.innerHTML = '<p class="empty-message">Nenhum alvo respondido encontrado.</p>';
     } else {
         const config = {
-            showCreationDate: true, showDetails: true,
-            showCategory: true, showResolvedDate: true, showTimeToResolution: true,
-            showObservations: true, showActions: true, showDownloadButton: true,
-            showForms: false, isEditingEnabled: true,
-            showDriveStatus: true, isReadOnly: true
+            showCategory: true, showCreationDate: true, showResolvedDate: true,
+            showTimeToResolution: true, showDetails: true, showObservations: true,
+            showActions: true, showDownloadButton: true,
+            showForms: true, isEditingEnabled: true,
+            showDriveStatus: true
         };
         targets.forEach(target => {
-            const div = document.createElement('div');
-            div.className = 'target resolved fade-in-item';
+            const div = document.createElement('article');
+            div.className = 'target resolved';
             div.dataset.targetId = target.id;
-            div.innerHTML = createTargetHTML(target, config, dailyTargetsData);
+            div.innerHTML = createTargetHTML(target, config);
             container.appendChild(div);
         });
     }
     renderPagination('resolvedPanel', page, total, perPage);
 }
 
-export function renderDailyTargets(pending, completed, dailyTargetsData, options = {}) {
+export function renderDailyTargets(pending, completed, dailyTargetsData) {
     const container = document.getElementById('dailyTargets');
     if (!container) return;
     container.innerHTML = '';
-
-    const summaryEl = document.getElementById('dailySummaryCounter');
-    if (summaryEl) {
-        const totalPending = dailyTargetsData?.pending ? dailyTargetsData.pending.length : pending.length;
-        const totalCompleted = dailyTargetsData?.completed ? dailyTargetsData.completed.length : completed.length;
-        const pendLabel = totalPending === 1 ? 'pendente' : 'pendentes';
-        const compLabel = totalCompleted === 1 ? 'concluído' : 'concluídos';
-        summaryEl.textContent = `Hoje: ${totalPending} ${pendLabel} · ${totalCompleted} ${compLabel}`;
-    }
 
     const searchInput = document.getElementById('searchDaily');
     const hasSearchTerm = Boolean(searchInput && searchInput.value.trim().length > 0);
@@ -584,8 +566,8 @@ export function renderDailyTargets(pending, completed, dailyTargetsData, options
 
     if (pending.length === 0 && completed.length === 0) {
         container.innerHTML = isFiltering
-            ? '<p class="empty-message">Nenhum alvo encontrado com os filtros atuais.</p>'
-            : '<p class="empty-message">Nenhum alvo de oração selecionado para hoje.</p>';
+            ? '<p class="empty-message">Nenhum alvo de hoje corresponde aos filtros atuais.</p>'
+            : '<p class="empty-message">Nenhum alvo selecionado para hoje. Use "+ Adicionar manual" ou "Sortear novos".</p>';
         return;
     }
 
@@ -593,19 +575,19 @@ export function renderDailyTargets(pending, completed, dailyTargetsData, options
         const config = {
             showCreationDate: true, showCategory: true, showDeadline: true, showDetails: true,
             showObservations: true, showActions: false, showPrayButton: true,
-            showForms: false, isEditingEnabled: false, isDailyCard: true,
+            showForms: true, isEditingEnabled: false,
             showDriveStatus: true
         };
         pending.forEach(target => {
-            const div = document.createElement('div');
-            div.className = 'target fade-in-item';
+            const div = document.createElement('article');
+            div.className = 'target';
             div.dataset.targetId = target.id;
             div.innerHTML = createTargetHTML(target, config, dailyTargetsData);
             container.appendChild(div);
         });
     } else if (completed.length > 0) {
-        container.innerHTML = '<p class="empty-message">Você já orou por todos os alvos de hoje!</p>';
-        if (!isFiltering && options.allowCompletionPopup) {
+        container.innerHTML = '<p class="empty-message">Você já orou por todos os alvos de hoje.</p>';
+        if (!isFiltering) {
             displayCompletionPopup();
         }
     }
@@ -613,70 +595,62 @@ export function renderDailyTargets(pending, completed, dailyTargetsData, options
     if (completed.length > 0) {
         const completedTitle = document.createElement('h3');
         completedTitle.className = 'completed-section-title';
-        completedTitle.textContent = 'Concluídos Hoje';
+        completedTitle.textContent = `Concluídos hoje (${completed.length})`;
         container.appendChild(completedTitle);
 
         completed.forEach(target => {
             const div = document.createElement('div');
-            const isSub = target.isSubTarget;
-            div.className = 'target completed-target fade-in-item';
+            const isSub = Boolean(target.isSubTarget);
+            div.className = 'target completed-target';
             div.dataset.targetId = target.id || target.targetId;
-            div.innerHTML = `<h3>${ICON_CHECK} <span>${isSub ? '↳ ' : ''}${escapeHtml(target.title || 'Alvo concluído')}</span></h3>`;
+            div.innerHTML = `<h3>${isSub ? '↳ ' : ''}${escapeHTML(target.title || 'Alvo concluído')}</h3><span class="completed-status-label">Orado ✓</span>`;
             container.appendChild(div);
         });
     }
 }
 
 // --- Paginação ---
+
 export function renderPagination(panelId, currentPage, totalItems, itemsPerPage) {
     const paginationDiv = document.getElementById(`pagination-${panelId}`);
     if (!paginationDiv) return;
 
     const totalPages = Math.ceil(totalItems / itemsPerPage);
     if (totalPages <= 1) {
-        paginationDiv.classList.add('is-hidden');
+        paginationDiv.style.display = 'none';
         return;
     }
 
-    paginationDiv.classList.remove('is-hidden');
-    const prevDisabled = currentPage <= 1;
-    const nextDisabled = currentPage >= totalPages;
+    paginationDiv.style.display = 'flex';
     paginationDiv.innerHTML = `
-        <a href="#" class="page-link ${prevDisabled ? 'disabled' : ''}" data-page="${currentPage - 1}" data-panel="${panelId}" ${prevDisabled ? 'aria-disabled="true" tabindex="-1"' : ''}>« Anterior</a>
+        <a href="#" class="page-link ${currentPage <= 1 ? 'disabled' : ''}" data-page="${currentPage - 1}" data-panel="${escapeHTML(panelId)}">« Anterior</a>
         <span>Página ${currentPage} de ${totalPages}</span>
-        <a href="#" class="page-link ${nextDisabled ? 'disabled' : ''}" data-page="${currentPage + 1}" data-panel="${panelId}" ${nextDisabled ? 'aria-disabled="true" tabindex="-1"' : ''}>Próxima »</a>
+        <a href="#" class="page-link ${currentPage >= totalPages ? 'disabled' : ''}" data-page="${currentPage + 1}" data-panel="${escapeHTML(panelId)}">Próxima »</a>
     `;
 }
 
-// --- Perseverança & Semana ---
+// --- Perseverança e Semana ---
+
 export function updatePerseveranceUI(data, isNewRecord = false) {
-    const { consecutiveDays = 0, recordDays = 0 } = data || {};
+    const { consecutiveDays = 0, recordDays = 0 } = data;
     const progressBar = document.getElementById('perseveranceProgressBar');
-    const progressBarEl = document.getElementById('progressBarElement');
     const currentDaysEl = document.getElementById('currentDaysText');
     const recordDaysEl = document.getElementById('recordDaysText');
     const perseveranceSection = document.getElementById('perseveranceSection');
-    const dailyWorkspace = document.getElementById('dailyWorkspace');
     const iconsContainer = document.getElementById('milestoneIconsArea');
 
     if (!progressBar || !currentDaysEl || !recordDaysEl || !perseveranceSection || !iconsContainer) return;
 
-    if (!dailyWorkspace || !dailyWorkspace.classList.contains('is-hidden')) {
-        perseveranceSection.classList.remove('is-hidden');
-    }
+    perseveranceSection.style.display = 'block';
 
     const percentage = recordDays > 0 ? Math.min((consecutiveDays / recordDays) * 100, 100) : 0;
     progressBar.style.width = `${percentage}%`;
     currentDaysEl.textContent = consecutiveDays;
     recordDaysEl.textContent = recordDays;
 
-    if (progressBarEl) {
-        progressBarEl.setAttribute('aria-valuenow', String(consecutiveDays));
-        progressBarEl.setAttribute('aria-valuemax', String(Math.max(recordDays, 1)));
-    }
-
     if (isNewRecord) {
-        showToast(`Novo recorde de perseverança: ${recordDays} ${recordDays === 1 ? 'dia' : 'dias'}!`, 'success');
+        progressBar.classList.add('new-record-animation');
+        setTimeout(() => progressBar.classList.remove('new-record-animation'), 2000);
     }
 
     const achievedMilestones = calculateMilestones(consecutiveDays);
@@ -698,21 +672,20 @@ export function updatePerseveranceUI(data, isNewRecord = false) {
             }
             iconsContainer.appendChild(group);
         });
-    } else if (recordDays > 0) {
-        iconsContainer.innerHTML = `<span class="milestone-legend">Retome sua sequência hoje! Seu recorde é de ${recordDays} ${recordDays === 1 ? 'dia' : 'dias'}.</span>`;
     } else {
-        iconsContainer.innerHTML = '<span class="milestone-legend">Comece hoje para conquistar seu primeiro marco.</span>';
+        iconsContainer.innerHTML = '<span class="milestone-legend" style="margin:0;">Primeiro marco em 7 dias</span>';
     }
 }
 
 export function updateWeeklyChart(data) {
-    const { interactions = {} } = data || {};
+    const { interactions = {} } = data;
     const now = new Date();
     const localDayOfWeek = now.getDay();
-    const todayLocalStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const todayUTCStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 
-    const firstDayOfWeek = new Date(todayLocalStart);
-    firstDayOfWeek.setDate(todayLocalStart.getDate() - localDayOfWeek);
+    const firstDayOfWeek = new Date(now);
+    firstDayOfWeek.setDate(now.getDate() - localDayOfWeek);
+    firstDayOfWeek.setHours(0, 0, 0, 0);
 
     for (let i = 0; i < 7; i++) {
         const dayTick = document.getElementById(`day-${i}`);
@@ -729,13 +702,11 @@ export function updateWeeklyChart(data) {
 
         const currentTickDate = new Date(firstDayOfWeek);
         currentTickDate.setDate(firstDayOfWeek.getDate() + i);
+        const dateStringUTC = `${currentTickDate.getUTCFullYear()}-${String(currentTickDate.getUTCMonth() + 1).padStart(2, '0')}-${String(currentTickDate.getUTCDate()).padStart(2, '0')}`;
 
-        const localKey = `${currentTickDate.getFullYear()}-${String(currentTickDate.getMonth() + 1).padStart(2, '0')}-${String(currentTickDate.getDate()).padStart(2, '0')}`;
-        const utcKey = `${currentTickDate.getUTCFullYear()}-${String(currentTickDate.getUTCMonth() + 1).padStart(2, '0')}-${String(currentTickDate.getUTCDate()).padStart(2, '0')}`;
-
-        if (interactions[localKey] || interactions[utcKey]) {
+        if (interactions[dateStringUTC]) {
             dayTick.classList.add('active');
-        } else if (currentTickDate.getTime() < todayLocalStart.getTime()) {
+        } else if (currentTickDate.getTime() < todayUTCStart.getTime()) {
             dayTick.classList.add('inactive');
         }
     }
@@ -743,62 +714,60 @@ export function updateWeeklyChart(data) {
 
 export function resetPerseveranceUI() {
     updatePerseveranceUI({ consecutiveDays: 0, recordDays: 0 });
-    document.getElementById('perseveranceSection')?.classList.add('is-hidden');
+    const perseveranceSection = document.getElementById('perseveranceSection');
+    if (perseveranceSection) perseveranceSection.style.display = 'none';
 }
 
 export function resetWeeklyChart() {
     updateWeeklyChart({});
 }
 
-// --- Controle de Painéis ---
+// --- Alternância de Painéis e Estado da Aba Ativa ---
+
 export function showPanel(panelId) {
+    const allPanels = ['appContent', 'dailySection', 'mainPanel', 'archivedPanel', 'resolvedPanel', 'prioritySection'];
+    const mainMenuElements = ['mainMenu', 'secondaryMenu'];
+    const dailyRelatedElements = ['weeklyPerseveranceChart', 'perseveranceSection', 'sectionSeparator'];
+
+    [...allPanels, ...mainMenuElements, ...dailyRelatedElements].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+    });
+
+    const panelEl = document.getElementById(panelId);
+    if (panelEl) panelEl.style.display = 'block';
+
     const authSection = document.getElementById('authSection');
-    const dailyWorkspace = document.getElementById('dailyWorkspace');
-    const mainMenu = document.getElementById('mainMenu');
-    const secondaryMenu = document.getElementById('secondaryMenu');
-    const weeklyChart = document.getElementById('weeklyPerseveranceChart');
-    const perseveranceSection = document.getElementById('perseveranceSection');
-    const prioritySection = document.getElementById('prioritySection');
-    const dailySection = document.getElementById('dailySection');
-    const otherPanels = ['appContent', 'mainPanel', 'archivedPanel', 'resolvedPanel'];
-
-    if (dailyWorkspace) dailyWorkspace.classList.add('is-hidden');
-    if (prioritySection) prioritySection.classList.add('is-hidden');
-    if (dailySection) dailySection.classList.add('is-hidden');
-    if (weeklyChart) weeklyChart.classList.add('is-hidden');
-    if (perseveranceSection) perseveranceSection.classList.add('is-hidden');
-    otherPanels.forEach(id => document.getElementById(id)?.classList.add('is-hidden'));
-
-    const isAuthView = panelId === 'authSection';
-    if (isAuthView) {
-        authSection?.classList.remove('is-hidden');
-        mainMenu?.classList.add('is-hidden');
-        secondaryMenu?.classList.add('is-hidden');
-    } else {
-        authSection?.classList.add('is-hidden');
-        mainMenu?.classList.remove('is-hidden');
-        secondaryMenu?.classList.remove('is-hidden');
+    const isLoggedIn = !authSection || authSection.classList.contains('hidden');
+    if (isLoggedIn) {
+        const mainMenu = document.getElementById('mainMenu');
+        const secondaryMenu = document.getElementById('secondaryMenu');
+        if (mainMenu) mainMenu.style.display = 'flex';
+        if (secondaryMenu) secondaryMenu.style.display = 'flex';
     }
 
-    if (panelId === 'dailySection') {
-        dailyWorkspace?.classList.remove('is-hidden');
-        prioritySection?.classList.remove('is-hidden');
-        dailySection?.classList.remove('is-hidden');
-        weeklyChart?.classList.remove('is-hidden');
-        perseveranceSection?.classList.remove('is-hidden');
-    } else if (!isAuthView) {
-        document.getElementById(panelId)?.classList.remove('is-hidden');
-    }
-
-    document.querySelectorAll('#mainMenu .nav-tab').forEach(btn => {
-        const isActive = btn.dataset.panel === panelId;
-        btn.classList.toggle('active', isActive);
-        if (isActive) {
-            btn.setAttribute('aria-current', 'page');
+    document.querySelectorAll('#mainMenu .nav-tab').forEach(tab => {
+        const isCurrent = tab.dataset.panel === panelId;
+        tab.classList.toggle('is-active', isCurrent);
+        if (isCurrent) {
+            tab.setAttribute('aria-current', 'page');
         } else {
-            btn.removeAttribute('aria-current');
+            tab.removeAttribute('aria-current');
         }
     });
+
+    if (panelId === 'dailySection') {
+        const weekly = document.getElementById('weeklyPerseveranceChart');
+        const perseverance = document.getElementById('perseveranceSection');
+        if (weekly) weekly.style.display = 'block';
+        if (perseverance) perseverance.style.display = 'block';
+
+        const priorityList = document.getElementById('priorityTargetsList');
+        const priorityEl = document.getElementById('prioritySection');
+        if (priorityEl && priorityList && priorityList.children.length > 0) {
+            priorityEl.style.display = 'block';
+        }
+    }
 }
 
 export function updatePriorityPanelState(isCompleted) {
@@ -808,8 +777,9 @@ export function updatePriorityPanelState(isCompleted) {
 }
 
 // --- Formulários Inline ---
+
 export function toggleAddObservationForm(targetId, targetCard) {
-    const card = targetCard || document.querySelector(`[data-target-id="${targetId}"]`);
+    const card = targetCard || document.querySelector(`[data-target-id="${CSS.escape(targetId)}"]`);
     if (!card) return;
 
     const formDiv = card.querySelector('.add-observation-form');
@@ -826,16 +796,17 @@ export function toggleAddObservationForm(targetId, targetCard) {
         formDiv.style.display = 'none';
         formDiv.innerHTML = '';
     } else {
+        const safeId = escapeHTML(targetId);
         formDiv.innerHTML = `
-            <label>Nova observação:
-                <textarea class="obs-text-input" placeholder="Escreva a atualização..." rows="3"></textarea>
+            <label>Nova observação
+                <textarea class="obs-text-input" placeholder="Escreva sua anotação..." rows="3"></textarea>
             </label>
-            <label>Data:
+            <label>Data
                 <input type="date" class="obs-date-input" value="${formatDateToISO(new Date())}">
             </label>
-            <div class="inline-edit-form-actions form-actions">
+            <div class="inline-form-actions">
+                <button type="button" class="btn btn-primary" data-action="add-new-observation" data-id="${safeId}">Salvar observação</button>
                 <button type="button" class="btn cancel-btn" data-action="cancel-inline-form">Cancelar</button>
-                <button type="button" class="btn save-obs-btn" data-action="add-new-observation" data-id="${escapeHtml(targetId)}">Salvar Observação</button>
             </div>
         `;
         formDiv.style.display = 'block';
@@ -844,7 +815,7 @@ export function toggleAddObservationForm(targetId, targetCard) {
 }
 
 export function toggleEditCategoryForm(targetId, currentCategory = '', targetCard) {
-    const card = targetCard || document.querySelector(`[data-target-id="${targetId}"]`);
+    const card = targetCard || document.querySelector(`[data-target-id="${CSS.escape(targetId)}"]`);
     if (!card) return;
 
     const formDiv = card.querySelector('.edit-category-form');
@@ -861,20 +832,22 @@ export function toggleEditCategoryForm(targetId, currentCategory = '', targetCar
         formDiv.style.display = 'none';
         formDiv.innerHTML = '';
     } else {
-        const optionsHTML = CATEGORIES_LIST.map(cat =>
-            `<option value="${escapeHtml(cat)}" ${cat === currentCategory ? 'selected' : ''}>${escapeHtml(cat)}</option>`
+        const categories = ['Família', 'Pessoal', 'Igreja', 'Trabalho', 'Sonho', 'Profético', 'Promessas', 'Esposa', 'Filhas', 'Ministério de Intercessão', 'Outros'];
+        const optionsHTML = categories.map(cat =>
+            `<option value="${escapeHTML(cat)}" ${cat === currentCategory ? 'selected' : ''}>${escapeHTML(cat)}</option>`
         ).join('');
+        const safeId = escapeHTML(targetId);
 
         formDiv.innerHTML = `
-            <label>Nova categoria:
+            <label>Nova categoria
                 <select class="cat-select-input">
-                    <option value="">Nenhuma</option>
+                    <option value="">-- Nenhuma --</option>
                     ${optionsHTML}
                 </select>
             </label>
-            <div class="form-actions">
+            <div class="inline-form-actions">
+                <button type="button" class="btn save-category-btn" data-action="save-category" data-id="${safeId}">Salvar categoria</button>
                 <button type="button" class="btn cancel-category-btn" data-action="cancel-inline-form">Cancelar</button>
-                <button type="button" class="btn save-category-btn" data-action="save-category" data-id="${escapeHtml(targetId)}">Salvar Categoria</button>
             </div>
         `;
         formDiv.style.display = 'block';
@@ -887,7 +860,9 @@ export function toggleEditForm(type, targetId, options = {}) {
 
     document.querySelectorAll('.inline-edit-form').forEach(form => form.remove());
 
-    const targetCard = eventTarget ? eventTarget.closest('.target') : document.querySelector(`[data-target-id="${targetId}"]`);
+    const targetCard = eventTarget
+        ? eventTarget.closest('.target')
+        : document.querySelector(`[data-target-id="${CSS.escape(targetId)}"]`);
     if (!targetCard) return;
 
     let targetNode = null;
@@ -896,24 +871,18 @@ export function toggleEditForm(type, targetId, options = {}) {
     if (type === 'Deadline' || type === 'Category') {
         targetNode = eventTarget ? eventTarget.closest('.target-actions') : targetCard.querySelector('.target-actions');
     } else if (type === 'Title') {
-        targetNode = eventTarget ? eventTarget.closest('h3') : targetCard.querySelector('h3');
+        targetNode = eventTarget ? eventTarget.closest('.target-header') : targetCard.querySelector('.target-header');
     } else if (type === 'Details') {
         targetNode = eventTarget ? eventTarget.closest('.target-details') : targetCard.querySelector('.target-details');
-    } else if (
-        type === 'Observation' ||
-        type === 'SubTargetTitle' ||
-        type === 'SubTargetDetails' ||
-        type === 'PromoteObservation' ||
-        type === 'AddSubObservation'
-    ) {
+    } else if (type === 'Observation' || type === 'SubTargetTitle' || type === 'SubTargetDetails') {
         targetNode = eventTarget
             ? eventTarget.closest('.observation-item')
-            : targetCard.querySelector(`[data-id="${targetId}"][data-obs-index="${obsIndex}"]`)?.closest('.observation-item');
+            : targetCard.querySelector(`[data-id="${CSS.escape(targetId)}"][data-obs-index="${obsIndex}"]`)?.closest('.observation-item');
         insertionPoint = 'appendChild';
     } else if (type === 'SubObservation') {
         targetNode = eventTarget
             ? eventTarget.closest('.sub-observation-item')
-            : targetCard.querySelector(`[data-id="${targetId}"][data-obs-index="${obsIndex}"][data-sub-obs-index="${subObsIndex}"]`)?.closest('.sub-observation-item');
+            : targetCard.querySelector(`[data-id="${CSS.escape(targetId)}"][data-obs-index="${obsIndex}"][data-sub-obs-index="${subObsIndex}"]`)?.closest('.sub-observation-item');
         insertionPoint = 'appendChild';
     }
 
@@ -921,35 +890,31 @@ export function toggleEditForm(type, targetId, options = {}) {
 
     const formDiv = document.createElement('div');
     formDiv.className = 'inline-edit-form';
+    const safeId = escapeHTML(targetId);
     let inputElement = '';
     let removeButtonHTML = '';
 
     if (type === 'Deadline') {
         const currentDateValue = currentValue ? formatDateToISO(currentValue) : '';
-        inputElement = `<label>Novo prazo:<input type="date" class="inline-edit-input" value="${currentDateValue}"></label>`;
-        removeButtonHTML = `<button type="button" class="btn-small remove-btn" data-action="remove-deadline" data-id="${escapeHtml(targetId)}">Remover Prazo</button>`;
-    } else if (type === 'PromoteObservation') {
-        inputElement = `<label>Título do novo sub-alvo:<input type="text" class="inline-edit-input" value="${escapeHtml(currentValue)}" placeholder="Ex.: Resposta sobre a consulta"></label>`;
-    } else if (type === 'AddSubObservation') {
-        inputElement = `<label>Nova observação para este sub-alvo:<textarea class="inline-edit-textarea" rows="3" placeholder="Escreva a atualização..."></textarea></label>`;
+        inputElement = `<label>Novo prazo<input type="date" class="inline-edit-input" value="${escapeHTML(currentDateValue)}"></label>`;
+        removeButtonHTML = `<button type="button" class="btn-small remove-btn" data-action="remove-deadline" data-id="${safeId}">Remover prazo</button>`;
     } else {
         const isTextarea = type.includes('Details') || type.includes('Observation');
         inputElement = isTextarea
-            ? `<textarea class="inline-edit-textarea" rows="3" placeholder="Digite aqui...">${escapeHtml(currentValue ?? '')}</textarea>`
-            : `<input type="text" class="inline-edit-input" value="${escapeHtml(currentValue ?? '')}" placeholder="Digite o novo valor">`;
+            ? `<textarea class="inline-edit-textarea" rows="3" placeholder="Digite aqui...">${escapeHTML(currentValue ?? '')}</textarea>`
+            : `<input type="text" class="inline-edit-input" value="${escapeHTML(currentValue ?? '')}" placeholder="Digite o novo valor">`;
     }
 
-    const finalSaveAction = saveAction || `save-${type.toLowerCase().replace(/\s+/g, '-')}`;
+    const finalSaveAction = escapeHTML(saveAction || `save-${type.toLowerCase().replace(' ', '-')}`);
     const obsIndexAttr = obsIndex > -1 ? `data-obs-index="${obsIndex}"` : '';
     const subObsIndexAttr = subObsIndex > -1 ? `data-sub-obs-index="${subObsIndex}"` : '';
-    const saveLabel = type === 'PromoteObservation' ? 'Promover' : 'Salvar';
 
     formDiv.innerHTML = `
         ${inputElement}
         <div class="form-actions">
             ${removeButtonHTML}
             <button type="button" class="btn-small cancel-btn" data-action="cancel-edit">Cancelar</button>
-            <button type="button" class="btn-small save-btn" data-action="${finalSaveAction}" data-id="${escapeHtml(targetId)}" ${obsIndexAttr} ${subObsIndexAttr}>${saveLabel}</button>
+            <button type="button" class="btn-small save-btn" data-action="${finalSaveAction}" data-id="${safeId}" ${obsIndexAttr} ${subObsIndexAttr}>Salvar</button>
         </div>
     `;
 
@@ -966,15 +931,17 @@ export function toggleEditForm(type, targetId, options = {}) {
     }
 }
 
-// --- Toasts & Modais ---
+// --- Avisos e Modais ---
+
 export function showExpiredTargetsToast(expiredTargets) {
     const toast = document.getElementById('expiredToast');
     const messageEl = document.getElementById('expiredToastMessage');
     const closeBtn = document.getElementById('closeExpiredToast');
+
     if (!toast || !messageEl || !closeBtn || expiredTargets.length === 0) return;
 
     const count = expiredTargets.length;
-    messageEl.textContent = `Você tem ${count} ${count > 1 ? 'alvos com prazo vencido' : 'alvo com prazo vencido'}!`;
+    messageEl.textContent = `Você tem ${count} alvo${count > 1 ? 's' : ''} com prazo vencido.`;
     toast.classList.remove('hidden');
 
     closeBtn.onclick = () => toast.classList.add('hidden');
@@ -984,21 +951,17 @@ export function showExpiredTargetsToast(expiredTargets) {
 export function toggleManualTargetModal(show) {
     const modal = document.getElementById('manualTargetModal');
     if (!modal) return;
-    modal.classList.toggle('is-hidden', !show);
 
+    modal.style.display = show ? 'flex' : 'none';
     if (show) {
-        setTimeout(() => document.getElementById('manualTargetSearchInput')?.focus(), 40);
+        requestAnimationFrame(() => document.getElementById('manualTargetSearchInput')?.focus());
     } else {
         const input = document.getElementById('manualTargetSearchInput');
-        if (input) {
-            input.value = '';
-            const clearBtn = input.closest('.search-input-wrapper')?.querySelector('.clear-search-btn');
-            if (clearBtn) clearBtn.style.display = 'none';
-        }
+        if (input) input.value = '';
     }
 }
 
-export function renderManualSearchResults(results, searchTerm = '', suggestions = [], categories = [], activeCategory = null) {
+export function renderManualSearchResults(results, searchTerm = '', suggestions = [], categories = []) {
     const container = document.getElementById('manualTargetSearchResults');
     const filtersContainer = document.getElementById('manualTargetCategoryFilters');
     if (!container || !filtersContainer) return;
@@ -1007,10 +970,9 @@ export function renderManualSearchResults(results, searchTerm = '', suggestions 
     filtersContainer.innerHTML = '';
 
     if (categories.length > 0) {
-        filtersContainer.innerHTML = categories.sort().map(cat => {
-            const isActive = cat === activeCategory;
-            return `<button type="button" class="category-filter-pill ${isActive ? 'active' : ''}" aria-pressed="${isActive}" data-action="filter-manual-by-category" data-category="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`;
-        }).join('');
+        filtersContainer.innerHTML = categories.map(cat =>
+            `<button type="button" class="category-filter-pill" data-action="filter-manual-by-category" data-category="${escapeHTML(cat)}">${escapeHTML(cat)}</button>`
+        ).join('');
     }
 
     const renderItem = (target) => {
@@ -1020,57 +982,88 @@ export function renderManualSearchResults(results, searchTerm = '', suggestions 
         item.dataset.action = 'select-manual-target';
         item.dataset.id = target.id;
 
-        const categoryTag = target.category
-            ? `<span class="category-tag">${escapeHtml(target.category)}</span>`
-            : '';
-        const detailText = target.details
-            ? `<span class="manual-target-detail">${escapeHtml(target.details)}</span>`
-            : '';
-
+        const categoryTag = target.category ? `<span class="category-tag">${escapeHTML(target.category)}</span>` : '';
         item.innerHTML = `
             <span class="manual-target-item-head">
-                <span class="manual-target-title">${escapeHtml(target.title || 'Sem Título')}</span>
+                <h4>${escapeHTML(target.title || 'Sem título')}</h4>
                 ${categoryTag}
             </span>
-            ${detailText}
+            <span class="manual-target-item-desc">${escapeHTML(target.details || 'Sem detalhes.')}</span>
         `;
         container.appendChild(item);
     };
 
-    if (searchTerm.trim() !== '' || activeCategory) {
+    if (searchTerm.trim() !== '') {
         if (results.length === 0) {
-            container.innerHTML = '<p>Nenhum alvo encontrado com os filtros atuais.</p>';
+            container.innerHTML = '<p class="empty-message">Nenhum alvo encontrado com esse termo.</p>';
         } else {
             results.forEach(renderItem);
         }
     } else if (suggestions.length > 0) {
-        const heading = document.createElement('h3');
-        heading.textContent = 'Sugestões Recentes';
-        container.appendChild(heading);
+        container.innerHTML = '<h3>Sugestões recentes</h3>';
         suggestions.forEach(renderItem);
     } else {
-        container.innerHTML = '<p>Digite para buscar ou selecione uma categoria acima.</p>';
+        container.innerHTML = '<p class="empty-message">Digite para buscar ou escolha uma categoria acima.</p>';
     }
 }
 
-export function renderCategoryFilters(containerId, categories = [], activeCategory = null) {
+export function toggleDateRangeModal(show) {
+    const modal = document.getElementById('dateRangeModal');
+    if (modal) {
+        modal.style.display = show ? 'flex' : 'none';
+        if (show) {
+            const today = new Date();
+            const lastMonth = new Date();
+            lastMonth.setMonth(today.getMonth() - 1);
+            const endEl = document.getElementById('endDate');
+            const startEl = document.getElementById('startDate');
+            if (endEl) endEl.value = formatDateToISO(today);
+            if (startEl) startEl.value = formatDateToISO(lastMonth);
+        }
+    }
+}
+
+export function toggleCategoryModal(show, allTargets = []) {
+    const modal = document.getElementById('categorySelectionModal');
+    if (!modal) return;
+    modal.style.display = show ? 'flex' : 'none';
+    if (!show) return;
+
+    const container = document.getElementById('categoryCheckboxesContainer');
+    if (!container) return;
+    container.innerHTML = '';
+
+    const categories = [...new Set(allTargets.map(t => t.category).filter(Boolean))];
+    if (categories.length === 0) {
+        container.innerHTML = '<p>Nenhuma categoria encontrada nos seus alvos.</p>';
+    } else {
+        categories.sort().forEach(category => {
+            const safeCat = escapeHTML(category);
+            container.innerHTML += `
+                <div class="category-checkbox-item">
+                    <input type="checkbox" id="cat-${safeCat}" value="${safeCat}" checked>
+                    <label for="cat-${safeCat}">${safeCat}</label>
+                </div>
+            `;
+        });
+    }
+}
+
+export function renderCategoryFilters(containerId, categories = []) {
     const container = document.getElementById(containerId);
     if (!container) return;
 
-    const actionName = containerId === 'dailyCategoryFilters'
-        ? 'filter-daily-by-category'
-        : 'filter-main-by-category';
-
+    const actionName = containerId === 'dailyCategoryFilters' ? 'filter-daily-by-category' : 'filter-main-by-category';
     container.innerHTML = '';
     if (categories.length > 0) {
-        container.innerHTML = categories.sort().map(cat => {
-            const isActive = cat === activeCategory;
-            return `<button type="button" class="category-filter-pill ${isActive ? 'active' : ''}" aria-pressed="${isActive}" data-action="${actionName}" data-category="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`;
-        }).join('');
+        container.innerHTML = [...categories].sort().map(cat =>
+            `<button type="button" class="category-filter-pill" data-action="${actionName}" data-category="${escapeHTML(cat)}">${escapeHTML(cat)}</button>`
+        ).join('');
     }
 }
 
-// --- Relatórios em Nova Aba ---
+// --- Relatórios em Janela de Impressão (XSS protegido) ---
+
 export function generateViewHTML(targets, pageTitle, selectedCategories = []) {
     const groupedTargets = {};
     const useGrouping = selectedCategories.length > 0;
@@ -1100,92 +1093,111 @@ export function generateViewHTML(targets, pageTitle, selectedCategories = []) {
     for (const category of categoriesToRender) {
         if (groupedTargets[category] && groupedTargets[category].length > 0) {
             if (useGrouping) {
-                bodyContent += `<h2 class="category-title">${escapeHtml(category)}</h2>`;
+                bodyContent += `<h2 class="category-title">${escapeHTML(category)}</h2>`;
             }
-            bodyContent += groupedTargets[category].map(target => `
-                <div class="target-view-item">
-                    <h3>${escapeHtml(target.title || 'Sem Título')}</h3>
-                    ${target.details ? `<p><strong>Detalhes:</strong> ${escapeHtml(target.details)}</p>` : ''}
-                    <p><strong>Desde:</strong> ${formatDateForDisplay(target.date)}</p>
-                    ${target.observations && target.observations.length > 0 ? '<h4>Observações</h4>' + createObservationsHTML(target.observations, target.id, {}, false, true) : ''}
-                </div>
-            `).join('');
+            bodyContent += groupedTargets[category].map(target => {
+                const obsList = Array.isArray(target.observations) && target.observations.length > 0
+                    ? '<h4>Observações</h4><ul>' + target.observations.map(obs =>
+                        `<li><strong>${formatDateForDisplay(obs.date)}:</strong> ${formatMultilineHTML(obs.text || '')}</li>`
+                    ).join('') + '</ul>'
+                    : '';
+                return `
+                    <article class="target-view-item">
+                        <h3>${escapeHTML(target.title || 'Sem título')}</h3>
+                        <p><strong>Detalhes:</strong> ${formatMultilineHTML(target.details || 'N/A')}</p>
+                        <p class="meta">Criado em ${formatDateForDisplay(target.date)}${target.category ? ` · ${escapeHTML(target.category)}` : ''}</p>
+                        ${obsList}
+                    </article>
+                `;
+            }).join('');
         }
     }
 
-    if (bodyContent === '') {
+    if (!bodyContent) {
         bodyContent = '<p>Nenhum alvo encontrado para os filtros selecionados.</p>';
     }
 
-    return `
-        <!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>${escapeHtml(pageTitle)}</title>
-        <style>
-            body { font-family: system-ui, -apple-system, sans-serif; margin: 24px auto; max-width: 740px; padding: 0 16px; line-height: 1.6; color: #231C16; background: #F7F3EC; }
-            .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #8C4E12; padding-bottom: 12px; margin-bottom: 24px; gap: 12px; }
-            h1 { font-family: Georgia, serif; margin: 0; font-size: 1.6rem; }
-            h2.category-title { font-family: Georgia, serif; font-size: 1.25rem; color: #6E3B0B; border-bottom: 1px solid #DFC39D; padding-bottom: 4px; margin-top: 28px; }
-            h3 { margin: 0 0 6px; color: #231C16; }
-            h4 { margin: 12px 0 6px; color: #54493E; }
-            p { margin: 4px 0; color: #54493E; }
-            .target-view-item { margin-bottom: 14px; padding: 14px 16px; border: 1px solid #E2D9C8; border-radius: 8px; background: #FFFDF9; }
-            .observations { margin-top: 8px; padding-left: 12px; border-left: 2px solid #E2D9C8; }
-            .observation-item { font-size: 0.92rem; margin-bottom: 6px; }
-            .print-button { padding: 8px 16px; font-size: 0.875rem; background: #8C4E12; color: #FFFDF9; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; }
-            @media print { body { background: #FFF; } .no-print { display: none !important; } }
-        </style>
-        </head><body>
-            <div class="header no-print">
-                <h1>${escapeHtml(pageTitle)}</h1>
-                <button class="print-button" onclick="window.print()">Imprimir</button>
-            </div>
-            <div class="report-content">${bodyContent}</div>
-        </body></html>
-    `;
+    const safeTitle = escapeHTML(pageTitle || 'Alvos de Oração');
+
+    return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${safeTitle}</title>
+    <style>
+        body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; margin: 24px; line-height: 1.55; color: #221F1A; background: #F5F4F0; }
+        .sheet { max-width: 760px; margin: 0 auto; background: #FFFFFF; border: 1px solid #E6E2D8; border-radius: 12px; padding: 24px; }
+        .header { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid #E6E2D8; padding-bottom: 12px; margin-bottom: 20px; }
+        h1 { margin: 0; font-family: Georgia, serif; font-size: 1.4rem; }
+        h2.category-title { font-family: Georgia, serif; font-size: 1.15rem; color: #7A4412; border-bottom: 1px solid #DFC39D; padding-bottom: 4px; margin-top: 24px; }
+        .target-view-item { padding: 14px 0; border-bottom: 1px solid #E6E2D8; }
+        .target-view-item:last-child { border-bottom: none; }
+        h3 { margin: 0 0 6px; font-family: Georgia, serif; color: #221F1A; }
+        p { margin: 4px 0; color: #534C43; }
+        .meta { font-size: 0.82rem; color: #665E53; }
+        ul { margin: 8px 0 0; padding-left: 18px; color: #534C43; }
+        .print-button { padding: 8px 14px; font-size: 0.875rem; background: #8A4F16; color: #FFFFFF; border: none; border-radius: 8px; cursor: pointer; }
+        @media print { body { background: #FFFFFF; margin: 0; } .sheet { border: none; padding: 0; } .no-print { display: none !important; } }
+    </style>
+</head>
+<body>
+    <div class="sheet">
+        <div class="header">
+            <h1>${safeTitle}</h1>
+            <button class="print-button no-print" onclick="window.print()">Imprimir</button>
+        </div>
+        ${bodyContent}
+    </div>
+</body>
+</html>`;
 }
 
 export function generatePerseveranceReportHTML(data) {
+    const consecutiveDays = Number(data.consecutiveDays) || 0;
+    const recordDays = Number(data.recordDays) || 0;
     const milestonesHTML = MILESTONES.map(milestone => {
-        if (data.consecutiveDays >= milestone.days) {
-            return `<li class="achieved">${milestone.icon} ${escapeHtml(milestone.name)} (${milestone.days} dias) — <strong>Atingido</strong></li>`;
+        if (consecutiveDays >= milestone.days) {
+            return `<li class="achieved">${escapeHTML(milestone.icon)} ${escapeHTML(milestone.name)} (${milestone.days} dias) — <strong>Atingido</strong></li>`;
         }
-        return `<li class="pending">${milestone.icon} ${escapeHtml(milestone.name)} (${milestone.days} dias) — faltam ${milestone.days - data.consecutiveDays} dia(s)</li>`;
+        return `<li class="pending">${escapeHTML(milestone.icon)} ${escapeHTML(milestone.name)} (${milestone.days} dias) — faltam ${milestone.days - consecutiveDays} dia(s)</li>`;
     }).join('');
 
-    let historyHTML = '';
-    if (data.interactionDates && data.interactionDates.length > 0) {
-        historyHTML = data.interactionDates
-            .map(dateStr => `<li>${formatDateForDisplay(new Date(dateStr + 'T12:00:00Z'))}</li>`)
-            .join('');
-    } else {
-        historyHTML = '<li>Nenhuma interação registrada na semana atual.</li>';
-    }
+    const historyHTML = Array.isArray(data.interactionDates) && data.interactionDates.length > 0
+        ? data.interactionDates.map(dateStr => `<li>${formatDateForDisplay(new Date(`${dateStr}T12:00:00Z`))}</li>`).join('')
+        : '<li>Nenhuma interação registrada na semana atual.</li>';
 
-    return `
-        <!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Relatório de Perseverança Pessoal</title>
-        <style>
-            body { font-family: system-ui, -apple-system, sans-serif; margin: 24px auto; max-width: 720px; padding: 0 16px; background: #F7F3EC; color: #231C16; line-height: 1.6; }
-            .container { padding: 28px; background: #FFFDF9; border: 1px solid #E2D9C8; border-radius: 12px; }
-            h1 { font-family: Georgia, serif; text-align: center; border-bottom: 2px solid #8C4E12; padding-bottom: 12px; margin: 0 0 20px; }
-            h2 { font-family: Georgia, serif; color: #54493E; border-bottom: 1px solid #E2D9C8; padding-bottom: 6px; margin-top: 24px; }
-            .stat-item { font-size: 1rem; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
-            ul { list-style: none; padding: 0; margin: 0; }
-            li { background: #F7F3EC; border-left: 3px solid #CBBFA9; margin-bottom: 8px; padding: 10px 14px; border-radius: 6px; }
-            li.achieved { border-left-color: #3B613E; background: #E6EFE5; color: #27472A; }
-        </style>
-        </head><body>
-        <div class="container">
-            <h1>Relatório de Perseverança Pessoal</h1>
-            <h2>Resumo Geral</h2>
-            <div class="stat-item"><strong>Sequência atual:</strong> ${escapeHtml(data.consecutiveDays)} dia(s)</div>
-            <div class="stat-item"><strong>Recorde pessoal:</strong> ${escapeHtml(data.recordDays)} dia(s)</div>
-            <div class="stat-item"><strong>Última interação:</strong> ${escapeHtml(data.lastInteractionDate)}</div>
-            <h2>Marcos da Sequência Atual</h2>
-            <ul>${milestonesHTML}</ul>
-            <h2>Interações Recentes (Semana Atual)</h2>
-            <ul>${historyHTML}</ul>
-        </div>
-        </body></html>
-    `;
+    return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Relatório de Perseverança Pessoal</title>
+    <style>
+        body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; margin: 24px; background: #F5F4F0; color: #221F1A; }
+        .container { max-width: 720px; margin: auto; padding: 28px; background: #FFFFFF; border: 1px solid #E6E2D8; border-radius: 12px; }
+        h1 { margin: 0 0 18px; font-family: Georgia, serif; color: #221F1A; border-bottom: 1px solid #E6E2D8; padding-bottom: 12px; }
+        h2 { margin: 22px 0 10px; font-family: Georgia, serif; font-size: 1.15rem; color: #7A4412; }
+        .stat-item { font-size: 0.98rem; margin-bottom: 8px; color: #534C43; }
+        ul { list-style: none; padding: 0; margin: 0; }
+        li { background: #F7F5F0; border-left: 3px solid #CEC7B8; margin-bottom: 6px; padding: 10px 14px; border-radius: 6px; color: #221F1A; }
+        li.achieved { border-left-color: #2D6A4F; background: #EEF6F1; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Relatório de Perseverança Pessoal</h1>
+        <h2>Resumo geral</h2>
+        <div class="stat-item"><strong>Sequência atual:</strong> ${consecutiveDays} dia(s)</div>
+        <div class="stat-item"><strong>Recorde pessoal:</strong> ${recordDays} dia(s)</div>
+        <div class="stat-item"><strong>Última interação:</strong> ${escapeHTML(data.lastInteractionDate || 'Nenhuma')}</div>
+        <h2>Marcos da sequência atual</h2>
+        <ul>${milestonesHTML}</ul>
+        <h2>Interações recentes (semana atual)</h2>
+        <ul>${historyHTML}</ul>
+    </div>
+</body>
+</html>`;
 }
 
 export function displayCompletionPopup() {
@@ -1195,19 +1207,17 @@ export function displayCompletionPopup() {
         '“Orai sem cessar.” — 1 Tessalonicenses 5:17',
         '“Pedi, e dar-se-vos-á; buscai, e encontrareis; batei, e abrir-se-vos-á.” — Mateus 7:7'
     ];
-    if (popup) {
-        popup.classList.remove('is-hidden');
-        const popupVerseEl = popup.querySelector('#popupVerse');
-        if (popupVerseEl) {
-            popupVerseEl.textContent = verses[Math.floor(Math.random() * verses.length)];
-        }
-        const closeBtn = popup.querySelector('#closePopup');
-        if (closeBtn) {
-            closeBtn.onclick = () => popup.classList.add('is-hidden');
-            closeBtn.focus();
-        }
+    if (!popup) return;
+    popup.style.display = 'flex';
+    const popupVerseEl = popup.querySelector('#popupVerse');
+    if (popupVerseEl) {
+        popupVerseEl.textContent = verses[Math.floor(Math.random() * verses.length)];
     }
+    const closeBtn = popup.querySelector('#closePopup');
+    if (closeBtn) closeBtn.onclick = () => { popup.style.display = 'none'; };
 }
+
+// --- Autenticação e Status do Drive ---
 
 export function updateAuthUI(user) {
     const loginIconWrapper = document.getElementById('loginIconWrapper');
@@ -1215,22 +1225,24 @@ export function updateAuthUI(user) {
     const authSection = document.getElementById('authSection');
     const userStatusTop = document.getElementById('userStatusTop');
     const btnLogoutTop = document.getElementById('btnLogoutTop');
+    const btnConnectDrive = document.getElementById('btnConnectDrive');
+    const driveStatusTop = document.getElementById('driveStatusTop');
 
     if (user) {
-        authSection?.classList.add('is-hidden');
+        if (authSection) authSection.classList.add('hidden');
         if (userStatusTop) {
-            const label = user.email || 'Conta conectada';
-            userStatusTop.textContent = label;
-            userStatusTop.setAttribute('title', label);
-            userStatusTop.classList.remove('is-hidden');
+            userStatusTop.textContent = 'Logado';
+            userStatusTop.style.display = 'inline-flex';
         }
-        btnLogoutTop?.classList.remove('is-hidden');
+        if (btnLogoutTop) btnLogoutTop.style.display = 'inline-flex';
     } else {
-        authSection?.classList.remove('is-hidden');
-        loginIconWrapper?.classList.remove('is-hidden');
-        emailAuthContainer?.classList.add('is-hidden');
-        userStatusTop?.classList.add('is-hidden');
-        btnLogoutTop?.classList.add('is-hidden');
+        if (authSection) authSection.classList.remove('hidden');
+        if (loginIconWrapper) loginIconWrapper.style.display = 'inline-flex';
+        if (emailAuthContainer) emailAuthContainer.style.display = 'none';
+        if (userStatusTop) userStatusTop.style.display = 'none';
+        if (btnLogoutTop) btnLogoutTop.style.display = 'none';
+        if (btnConnectDrive) btnConnectDrive.style.display = 'none';
+        if (driveStatusTop) driveStatusTop.style.display = 'none';
     }
 }
 
@@ -1239,39 +1251,80 @@ export function updateDriveStatusUI(status, message) {
     const btnConnectDrive = document.getElementById('btnConnectDrive');
     if (!driveStatusTop || !btnConnectDrive) return;
 
-    driveStatusTop.classList.add('is-hidden');
-    driveStatusTop.classList.remove('error', 'syncing');
-    btnConnectDrive.classList.add('is-hidden');
+    const authSection = document.getElementById('authSection');
+    const isLoggedOut = authSection && !authSection.classList.contains('hidden');
+
+    driveStatusTop.style.display = 'none';
+    btnConnectDrive.style.display = 'none';
+
+    if (isLoggedOut) return;
 
     switch (status) {
-        case 'hidden':
-            break;
         case 'connected':
-            driveStatusTop.textContent = message || 'Drive sincronizado';
-            driveStatusTop.classList.remove('is-hidden');
+            driveStatusTop.textContent = message || 'Drive conectado ✓';
+            driveStatusTop.className = 'top-pill-btn drive-status-top';
+            driveStatusTop.style.display = 'inline-flex';
             break;
         case 'error':
             driveStatusTop.textContent = message || 'Erro no Drive';
-            driveStatusTop.classList.add('error');
-            driveStatusTop.classList.remove('is-hidden');
-            btnConnectDrive.classList.remove('is-hidden');
+            driveStatusTop.className = 'top-pill-btn drive-status-top error';
+            driveStatusTop.style.display = 'inline-flex';
+            btnConnectDrive.style.display = 'inline-flex';
             break;
         case 'syncing':
             driveStatusTop.textContent = message || 'Sincronizando...';
-            driveStatusTop.classList.add('syncing');
-            driveStatusTop.classList.remove('is-hidden');
+            driveStatusTop.className = 'top-pill-btn drive-status-top syncing';
+            driveStatusTop.style.display = 'inline-flex';
             break;
         case 'disconnected':
         default:
-            btnConnectDrive.classList.remove('is-hidden');
+            btnConnectDrive.style.display = 'inline-flex';
             break;
     }
 }
 
-export function setupClearableSearchInputs() {
-    const wrappers = document.querySelectorAll('.search-input-wrapper');
+export function updateVersionInfo(version) {
+    const versionEl = document.getElementById('versionInfo');
+    if (versionEl) {
+        versionEl.textContent = `v${version}`;
+        versionEl.style.display = 'inline-block';
+    }
+}
 
-    wrappers.forEach(wrapper => {
+export function toggleChangelogModal(show) {
+    const modal = document.getElementById('changelogModal');
+    if (modal) modal.style.display = show ? 'flex' : 'none';
+}
+
+export function showChangelogModal(currentVersion, changelogObject = {}) {
+    const titleEl = document.getElementById('changelogModalTitle');
+    const bodyEl = document.getElementById('changelogModalBody');
+    if (!titleEl || !bodyEl) return;
+
+    titleEl.textContent = 'Histórico de novidades';
+    const sortedVersions = Object.keys(changelogObject).sort().reverse();
+    let fullHistoryHtml = '';
+
+    if (sortedVersions.length > 0) {
+        sortedVersions.forEach(version => {
+            const changes = changelogObject[version];
+            if (Array.isArray(changes) && changes.length > 0) {
+                fullHistoryHtml += `<h3>Versão ${escapeHTML(version)}</h3>`;
+                fullHistoryHtml += '<ul>' + changes.map(change => `<li>${escapeHTML(change)}</li>`).join('') + '</ul>';
+            }
+        });
+        bodyEl.innerHTML = fullHistoryHtml;
+    } else {
+        bodyEl.innerHTML = '<p>Nenhum histórico de alterações foi encontrado.</p>';
+    }
+
+    toggleChangelogModal(true);
+}
+
+// --- Busca com Botão Limpar e Tecla ESC ---
+
+export function setupClearableSearchInputs() {
+    document.querySelectorAll('.search-input-wrapper').forEach(wrapper => {
         const input = wrapper.querySelector('input');
         const clearBtn = wrapper.querySelector('.clear-search-btn');
         if (!input || !clearBtn) return;
@@ -1290,9 +1343,8 @@ export function setupClearableSearchInputs() {
         input.addEventListener('input', toggleBtn);
         clearBtn.addEventListener('click', clearInput);
         input.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape' && input.value.trim().length > 0) {
+            if (event.key === 'Escape' && input.value.length > 0) {
                 event.preventDefault();
-                event.stopPropagation();
                 clearInput();
             }
         });

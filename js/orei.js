@@ -1,9 +1,11 @@
-// orei.js — Relatório por Alvo (contratos e navegação unificados)
+// orei.js
+// Responsabilidade: Renderizar o relatório de perseverança com escape XSS,
+// busca com botão limpar, navegação funcional e alternância de tema.
 
 import { initializeAuth, handleSignOut } from './auth.js';
 import { fetchAllTargetsForReport, fetchInteractionCounts } from './firestore-service.js';
-import { formatDateForDisplay, timeElapsed } from './utils.js';
-import { escapeHtml, setupClearableSearchInputs, initThemeToggle } from './ui.js';
+import { formatDateForDisplay, timeElapsed, escapeHTML, initThemeToggle } from './utils.js';
+import { setupClearableSearchInputs } from './ui.js';
 
 let currentReportPage = 1;
 const itemsPerPage = 10;
@@ -15,32 +17,29 @@ function updateAuthUIReport(user) {
     const btnLogout = document.getElementById('btnLogoutReport');
     const mainMenu = document.getElementById('mainMenu');
     const mainReportContainer = document.getElementById('mainReportContainer');
-    const unauthBox = document.getElementById('unauthenticatedReportBox');
 
     if (user) {
-        authStatus.textContent = user.email || 'Conectado';
-        authStatus.setAttribute('title', user.email || 'Conectado');
-        btnLogout.classList.remove('is-hidden');
-        mainMenu?.classList.remove('is-hidden');
-        unauthBox?.classList.add('is-hidden');
+        if (authStatus) authStatus.textContent = `Conectado como ${user.email}`;
+        if (btnLogout) btnLogout.style.display = 'inline-flex';
+        if (mainMenu) mainMenu.style.display = 'flex';
         loadPerseveranceReport(user.uid);
     } else {
-        authStatus.textContent = 'Desconectado';
-        authStatus.removeAttribute('title');
-        btnLogout.classList.add('is-hidden');
-        mainMenu?.classList.add('is-hidden');
-        mainReportContainer?.classList.add('is-hidden');
-        unauthBox?.classList.remove('is-hidden');
-        document.getElementById('reportList').innerHTML = '';
-        document.getElementById('pagination').innerHTML = '';
+        if (authStatus) authStatus.textContent = 'Nenhum usuário autenticado. Faça login na página inicial.';
+        if (btnLogout) btnLogout.style.display = 'none';
+        if (mainMenu) mainMenu.style.display = 'none';
+        if (mainReportContainer) mainReportContainer.style.display = 'none';
+        const listEl = document.getElementById('reportList');
+        const pagEl = document.getElementById('pagination');
+        if (listEl) listEl.innerHTML = '';
+        if (pagEl) pagEl.innerHTML = '';
     }
 }
 
 async function loadPerseveranceReport(userId) {
-    const mainReportContainer = document.getElementById('mainReportContainer');
+    const container = document.getElementById('mainReportContainer');
     const reportList = document.getElementById('reportList');
-    mainReportContainer?.classList.remove('is-hidden');
-    reportList.innerHTML = '<p class="empty-message">Carregando relatório...</p>';
+    if (container) container.style.display = 'block';
+    if (reportList) reportList.innerHTML = '<p class="empty-message">Carregando relatório...</p>';
 
     try {
         const [targets, interactionCounts] = await Promise.all([
@@ -53,24 +52,32 @@ async function loadPerseveranceReport(userId) {
             interactionCount: interactionCounts.get(target.id) || 0
         }));
 
-        document.getElementById('filterAtivo').checked = true;
-        document.getElementById('filterArquivado').checked = false;
-        document.getElementById('filterRespondido').checked = false;
+        const filterAtivo = document.getElementById('filterAtivo');
+        const filterArquivado = document.getElementById('filterArquivado');
+        const filterRespondido = document.getElementById('filterRespondido');
+        if (filterAtivo) filterAtivo.checked = true;
+        if (filterArquivado) filterArquivado.checked = false;
+        if (filterRespondido) filterRespondido.checked = false;
+
         applyFiltersAndRenderMainReport();
     } catch (error) {
         console.error('[Report Page] Erro ao carregar dados do relatório:', error);
-        reportList.innerHTML = '<p class="error-message">Erro ao carregar o relatório.</p>';
+        if (reportList) {
+            reportList.innerHTML = '<p class="error-message">Não foi possível carregar o relatório. Tente novamente em instantes.</p>';
+        }
     }
 }
 
 function applyFiltersAndRenderMainReport() {
-    const searchTerm = document.getElementById('searchReport').value.toLowerCase();
-    const showAtivo = document.getElementById('filterAtivo').checked;
-    const showArquivado = document.getElementById('filterArquivado').checked;
-    const showRespondido = document.getElementById('filterRespondido').checked;
+    const searchInput = document.getElementById('searchReport');
+    const searchTerm = (searchInput ? searchInput.value : '').toLowerCase().trim();
+    const showAtivo = document.getElementById('filterAtivo')?.checked ?? true;
+    const showArquivado = document.getElementById('filterArquivado')?.checked ?? false;
+    const showRespondido = document.getElementById('filterRespondido')?.checked ?? false;
 
     filteredTargetsForReport = allTargetsForReport.filter(target => {
-        const statusMatch = (showAtivo && target.status === 'ativo') ||
+        const statusMatch =
+            (showAtivo && target.status === 'ativo') ||
             (showArquivado && target.status === 'arquivado') ||
             (showRespondido && target.status === 'respondido');
         if (!statusMatch) return false;
@@ -79,7 +86,7 @@ function applyFiltersAndRenderMainReport() {
             const titleMatch = target.title?.toLowerCase().includes(searchTerm);
             const detailsMatch = target.details?.toLowerCase().includes(searchTerm);
             const categoryMatch = target.category?.toLowerCase().includes(searchTerm);
-            return titleMatch || detailsMatch || categoryMatch;
+            return Boolean(titleMatch || detailsMatch || categoryMatch);
         }
         return true;
     });
@@ -90,6 +97,7 @@ function applyFiltersAndRenderMainReport() {
 
 function renderMainReportList() {
     const reportListDiv = document.getElementById('reportList');
+    if (!reportListDiv) return;
     reportListDiv.innerHTML = '';
 
     const startIndex = (currentReportPage - 1) * itemsPerPage;
@@ -102,18 +110,20 @@ function renderMainReportList() {
     }
 
     itemsToDisplay.forEach(target => {
-        const itemDiv = document.createElement('div');
+        const itemDiv = document.createElement('article');
         itemDiv.classList.add('report-item');
         itemDiv.dataset.targetId = target.id;
 
-        const safeStatus = escapeHtml(target.status);
-        const statusTag = `<span class="status-tag status-${safeStatus}">${safeStatus}</span>`;
-        const categoryTag = target.category ? `<span class="category-tag">${escapeHtml(target.category)}</span>` : '';
-        const count = Number(target.interactionCount || 0);
-        const unitLabel = count === 1 ? 'vez' : 'vezes';
+        const allowedStatuses = new Set(['ativo', 'arquivado', 'respondido']);
+        const safeStatusKey = allowedStatuses.has(target.status) ? target.status : 'ativo';
+        const safeStatusLabel = escapeHTML(target.status || 'ativo');
+        const safeTitle = escapeHTML(target.title || 'Sem título');
+        const categoryTag = target.category
+            ? `<span class="category-tag">${escapeHTML(target.category)}</span>`
+            : '';
 
         let dateToShow = target.date;
-        let dateLabel = 'Desde';
+        let dateLabel = 'Criado em';
         if (target.status === 'respondido' && target.resolutionDate) {
             dateToShow = target.resolutionDate;
             dateLabel = 'Respondido em';
@@ -122,21 +132,27 @@ function renderMainReportList() {
             dateLabel = 'Arquivado em';
         }
 
-        const safeDetails = target.details
-            ? `<p class="report-item-details">${escapeHtml(target.details.substring(0, 180))}${target.details.length > 180 ? '...' : ''}</p>`
+        const rawDetails = target.details ? String(target.details) : '';
+        const snippet = rawDetails.length > 160 ? `${rawDetails.slice(0, 160)}...` : rawDetails;
+        const detailsHTML = snippet
+            ? `<p class="report-item-details">${escapeHTML(snippet)}</p>`
             : '';
 
+        const count = Number(target.interactionCount) || 0;
+
         itemDiv.innerHTML = `
-            <div class="report-item-header">
-                <div class="report-item-title-group">
-                    ${statusTag}
-                    ${categoryTag}
-                    <h3>${escapeHtml(target.title || 'Sem Título')}</h3>
-                </div>
-                <span class="interaction-badge">Orações: ${count} ${unitLabel}</span>
+            <h3>${safeTitle}</h3>
+            <div class="report-item-meta">
+                <span class="status-tag status-${safeStatusKey}">${safeStatusLabel}</span>
+                ${categoryTag}
+                ${target.isSubTargetReportItem ? '<span class="sub-target-indicator">Sub-alvo</span>' : ''}
             </div>
-            <p>${dateLabel} ${formatDateForDisplay(dateToShow)} · ${timeElapsed(target.date)} desde criação</p>
-            ${safeDetails}
+            <p>${dateLabel}: ${formatDateForDisplay(dateToShow)} (${timeElapsed(target.date)} desde criação)</p>
+            ${detailsHTML}
+            <div class="click-stats">
+                <span>Interações registradas:</span>
+                <strong>${count}</strong>
+            </div>
         `;
         reportListDiv.appendChild(itemDiv);
     });
@@ -146,31 +162,35 @@ function renderMainReportList() {
 
 function renderReportPagination() {
     const paginationDiv = document.getElementById('pagination');
-    const totalPages = Math.ceil(filteredTargetsForReport.length / itemsPerPage);
+    if (!paginationDiv) return;
     paginationDiv.innerHTML = '';
 
+    const totalPages = Math.ceil(filteredTargetsForReport.length / itemsPerPage);
     if (totalPages <= 1) {
-        paginationDiv.classList.add('is-hidden');
+        paginationDiv.style.display = 'none';
         return;
     }
-    paginationDiv.classList.remove('is-hidden');
+    paginationDiv.style.display = 'flex';
+
+    const scrollToReportTop = () => {
+        const container = document.getElementById('mainReportContainer');
+        if (container) {
+            window.scrollTo({ top: Math.max(0, container.offsetTop - 16), behavior: 'smooth' });
+        }
+    };
 
     const prevLink = document.createElement('a');
     prevLink.href = '#';
     prevLink.textContent = '« Anterior';
-    prevLink.classList.add('page-link');
-    if (currentReportPage <= 1) {
-        prevLink.classList.add('disabled');
-        prevLink.setAttribute('aria-disabled', 'true');
-        prevLink.setAttribute('tabindex', '-1');
-    } else {
-        prevLink.addEventListener('click', (e) => {
-            e.preventDefault();
+    prevLink.className = `page-link ${currentReportPage <= 1 ? 'disabled' : ''}`;
+    prevLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (currentReportPage > 1) {
             currentReportPage--;
             renderMainReportList();
-            window.scrollTo({ top: document.getElementById('mainReportContainer').offsetTop - 80, behavior: 'smooth' });
-        });
-    }
+            scrollToReportTop();
+        }
+    });
     paginationDiv.appendChild(prevLink);
 
     const pageIndicator = document.createElement('span');
@@ -180,24 +200,20 @@ function renderReportPagination() {
     const nextLink = document.createElement('a');
     nextLink.href = '#';
     nextLink.textContent = 'Próxima »';
-    nextLink.classList.add('page-link');
-    if (currentReportPage >= totalPages) {
-        nextLink.classList.add('disabled');
-        nextLink.setAttribute('aria-disabled', 'true');
-        nextLink.setAttribute('tabindex', '-1');
-    } else {
-        nextLink.addEventListener('click', (e) => {
-            e.preventDefault();
+    nextLink.className = `page-link ${currentReportPage >= totalPages ? 'disabled' : ''}`;
+    nextLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (currentReportPage < totalPages) {
             currentReportPage++;
             renderMainReportList();
-            window.scrollTo({ top: document.getElementById('mainReportContainer').offsetTop - 80, behavior: 'smooth' });
-        });
-    }
+            scrollToReportTop();
+        }
+    });
     paginationDiv.appendChild(nextLink);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    initThemeToggle('btnThemeToggle');
+    initThemeToggle();
     setupClearableSearchInputs();
     initializeAuth(updateAuthUIReport);
 
@@ -216,12 +232,12 @@ document.addEventListener('DOMContentLoaded', () => {
         window.location.href = 'index.html';
     });
     document.getElementById('viewAllTargetsButton')?.addEventListener('click', () => {
-        window.location.href = 'index.html?panel=mainPanel';
+        window.location.href = 'index.html#mainPanel';
     });
     document.getElementById('viewArchivedButton')?.addEventListener('click', () => {
-        window.location.href = 'index.html?panel=archivedPanel';
+        window.location.href = 'index.html#archivedPanel';
     });
     document.getElementById('viewResolvedButton')?.addEventListener('click', () => {
-        window.location.href = 'index.html?panel=resolvedPanel';
+        window.location.href = 'index.html#resolvedPanel';
     });
 });
